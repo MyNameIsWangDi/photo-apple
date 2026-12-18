@@ -43,6 +43,8 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
     private var audioInput: AVCaptureDeviceInput?
     private var currentDevice: AVCaptureDevice?
     private var isConfigured = false
+    /// 用于取消过期的自动对焦恢复任务
+    private var focusGeneration = 0
 
     /// 事件回调可能在任意队列触发，接收方需要自行切回主线程。
     var onEvent: (@Sendable (CameraEvent) -> Void)?
@@ -159,6 +161,7 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
         }
 
         applyConnectionRotation()
+        applyVideoStabilization()
 
         if photoOutput.isAppleProRAWSupported {
             photoOutput.isAppleProRAWEnabled = true
@@ -179,6 +182,14 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
         }
         if let connection = movieOutput.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
             connection.videoRotationAngle = 90
+        }
+    }
+
+    private func applyVideoStabilization() {
+        for output in [photoOutput as AVCaptureOutput, movieOutput as AVCaptureOutput] {
+            if let connection = output.connection(with: .video), connection.isVideoStabilizationSupported {
+                connection.preferredVideoStabilizationMode = .auto
+            }
         }
     }
 
@@ -252,6 +263,9 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
                    AVCapturePhotoOutput.isAppleProRAWPixelFormat($0)
                }) {
                 settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
+            } else if self.photoOutput.availablePhotoFileTypes.contains(.heic) {
+                // 优先 HEIF：同画质下体积更小
+                settings = AVCapturePhotoSettings(fileType: .heic)
             } else {
                 settings = AVCapturePhotoSettings()
             }
@@ -317,9 +331,11 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
             self.session.commitConfiguration()
 
             self.applyConnectionRotation()
+            self.applyVideoStabilization()
             if let device = self.currentDevice {
                 let base = Self.zoomBase(for: device)
                 self.configureDevice(device) { device in
+                    device.cancelVideoZoomRamp()
                     device.videoZoomFactor = base
                 }
             }
@@ -328,14 +344,57 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
     }
 
     /// displayZoom 为界面显示的倍率（0.5 表示 0.5×）。
-    func setZoom(_ displayZoom: CGFloat) {
+    /// - Parameter animated: 为 true 时使用设备端平滑变焦（预设按钮）；捏合缩放时直接设置倍率。
+    func setZoom(_ displayZoom: CGFloat, animated: Bool = false) {
         sessionQueue.async { [weak self] in
             guard let self, let device = self.currentDevice else { return }
             let base = Self.zoomBase(for: device)
             let maxVideoZoom = max(1.0, min(device.maxAvailableVideoZoomFactor, base * 10.0))
             let target = max(device.minAvailableVideoZoomFactor, min(displayZoom * base, maxVideoZoom))
             self.configureDevice(device) { device in
-                device.videoZoomFactor = target
+                if animated {
+                    device.ramp(toVideoZoomFactor: target, withRate: 1.8)
+                } else {
+                    device.cancelVideoZoomRamp()
+                    device.videoZoomFactor = target
+                }
+            }
+        }
+    }
+
+    // MARK: - Focus / Exposure point of interest
+
+    /// 点按对焦/测光：先切到 AF/AE 指定点，约 1.5 秒后恢复连续自动对焦与自动曝光（除非期间进入了手动模式）。
+    /// - Parameter point: 设备坐标系中的点（左上 0,0，右下 1,1）。
+    func focus(at point: CGPoint, includeExposure: Bool) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.currentDevice else { return }
+            self.focusGeneration += 1
+            let generation = self.focusGeneration
+            self.configureDevice(device) { device in
+                if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus) {
+                    device.focusPointOfInterest = point
+                    device.focusMode = .autoFocus
+                }
+                if includeExposure, device.isExposurePointOfInterestSupported {
+                    device.exposurePointOfInterest = point
+                    if device.isExposureModeSupported(.autoExpose) {
+                        device.exposureMode = .autoExpose
+                    } else if device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    }
+                }
+            }
+            self.sessionQueue.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.focusGeneration == generation, let device = self.currentDevice else { return }
+                self.configureDevice(device) { device in
+                    if device.isFocusModeSupported(.continuousAutoFocus) {
+                        device.focusMode = .continuousAutoFocus
+                    }
+                    if includeExposure, device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    }
+                }
             }
         }
     }
@@ -358,6 +417,7 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
     func setManualExposure(enabled: Bool, iso: Float, shutterSeconds: Double) {
         sessionQueue.async { [weak self] in
             guard let self, let device = self.currentDevice else { return }
+            self.focusGeneration += 1
             self.configureDevice(device) { device in
                 if enabled {
                     guard device.isExposureModeSupported(.custom) else { return }
@@ -398,6 +458,7 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
     func setManualFocus(enabled: Bool, lensPosition: Float) {
         sessionQueue.async { [weak self] in
             guard let self, let device = self.currentDevice else { return }
+            self.focusGeneration += 1
             self.configureDevice(device) { device in
                 if enabled {
                     guard device.isFocusModeSupported(.locked),

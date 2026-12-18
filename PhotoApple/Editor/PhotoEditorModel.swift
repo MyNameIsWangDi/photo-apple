@@ -1,5 +1,6 @@
 @preconcurrency import Photos
 import CoreImage
+import Foundation
 import Observation
 import UIKit
 
@@ -17,12 +18,18 @@ final class PhotoEditorModel {
     var isSaving = false
     var errorMessage: String?
     var savedMessage: String?
+    var statusMessage: String?
     var isFavorite: Bool
     var isComparing = false
+    var analysis: ImageAnalysis?
+
+    var histogram: [Double] { analysis?.histogram ?? [] }
+    var canAutoEnhance: Bool { sourceAnalysis != nil }
 
     private let imageManager = PHCachingImageManager()
     private let ciContext = CIContext()
     private var sourceCIImage: CIImage?
+    private var sourceAnalysis: ImageAnalysis?
     private let maxPreviewDimension: CGFloat = 1600
 
     private var undoStack: [EditRecipe] = []
@@ -56,6 +63,8 @@ final class PhotoEditorModel {
         previewImage = normalized
         if let cgImage = normalized.cgImage {
             sourceCIImage = CIImage(cgImage: cgImage)
+            sourceAnalysis = ImageStatistics.analyze(cgImage)
+            analysis = sourceAnalysis
         } else {
             errorMessage = "无法解析照片像素"
         }
@@ -102,6 +111,38 @@ final class PhotoEditorModel {
 
     func resetAll() {
         applyRecipe(EditRecipe(), preset: .original)
+    }
+
+    /// 一键自动增强：以原图平均亮度为依据自动调整曝光、对比与影调。
+    func autoEnhance() {
+        guard let sourceAnalysis else { return }
+        let updated = AutoEnhance.recipe(from: recipe, analysis: sourceAnalysis)
+        applyRecipe(updated, preset: nil)
+        statusMessage = "已应用自动增强，可继续微调或撤销"
+    }
+
+    /// 拷贝当前编辑参数为 JSON 文本到系统剪贴板，可粘贴到其他照片。
+    func copyEdits() {
+        guard let data = try? JSONEncoder().encode(recipe),
+              let text = String(data: data, encoding: .utf8) else {
+            errorMessage = "拷贝编辑参数失败"
+            return
+        }
+        UIPasteboard.general.string = text
+        statusMessage = "已拷贝编辑参数"
+    }
+
+    /// 从剪贴板粘贴编辑参数；若与某个预设完全一致，会自动高亮该预设。
+    func pasteEdits() {
+        guard let text = UIPasteboard.general.string,
+              let data = text.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(EditRecipe.self, from: data) else {
+            errorMessage = "剪贴板中没有可用的编辑参数"
+            return
+        }
+        let matchedPreset = EditPreset.allCases.first(where: { $0.recipe == decoded })
+        applyRecipe(decoded, preset: matchedPreset)
+        statusMessage = "已粘贴编辑参数"
     }
 
     func undo() {
@@ -164,11 +205,13 @@ final class PhotoEditorModel {
         guard let source = sourceCIImage else { return }
         if recipe.isIdentity {
             previewImage = originalImage
+            analysis = sourceAnalysis
             return
         }
         let output = recipe.apply(to: source)
         if let cgImage = ciContext.createCGImage(output, from: source.extent) {
             previewImage = UIImage(cgImage: cgImage)
+            analysis = ImageStatistics.analyze(cgImage) ?? sourceAnalysis
         }
     }
 

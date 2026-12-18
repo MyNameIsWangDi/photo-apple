@@ -11,6 +11,7 @@ struct LibraryView: View {
     @State private var model = PhotoLibraryModel()
     @State private var editingAsset: SelectedAsset?
     @State private var videoAsset: SelectedAsset?
+    @State private var pendingDelete: SelectedAsset?
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 2)]
 
@@ -50,6 +51,49 @@ struct LibraryView: View {
         .fullScreenCover(item: $videoAsset) { selection in
             VideoPlayerView(asset: selection.asset)
         }
+        .confirmationDialog(
+            "删除",
+            isPresented: deleteDialogBinding,
+            titleVisibility: .visible
+        ) {
+            Button(deleteButtonTitle, role: .destructive) {
+                guard let target = pendingDelete else { return }
+                pendingDelete = nil
+                Task { await model.delete(target.asset) }
+            }
+            Button("取消", role: .cancel) {
+                pendingDelete = nil
+            }
+        } message: {
+            Text("将从系统相册中永久删除，无法撤销。")
+        }
+        .alert("提示", isPresented: errorBinding) {
+            Button("好", role: .cancel) { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+
+    private var deleteButtonTitle: String {
+        pendingDelete?.asset.mediaType == .video ? "删除视频" : "删除照片"
+    }
+
+    private var deleteDialogBinding: Binding<Bool> {
+        Binding(
+            get: { pendingDelete != nil },
+            set: { newValue in
+                if !newValue { pendingDelete = nil }
+            }
+        )
+    }
+
+    private var errorBinding: Binding<Bool> {
+        Binding(
+            get: { model.errorMessage != nil },
+            set: { newValue in
+                if !newValue { model.errorMessage = nil }
+            }
+        )
     }
 
     @ViewBuilder
@@ -143,6 +187,18 @@ struct LibraryView: View {
                         AssetThumbnailView(asset: asset, manager: model.imageManager)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        Button {
+                            Task { await model.toggleFavorite(for: asset) }
+                        } label: {
+                            Label(asset.isFavorite ? "取消收藏" : "收藏", systemImage: asset.isFavorite ? "heart.slash" : "heart")
+                        }
+                        Button(role: .destructive) {
+                            pendingDelete = SelectedAsset(asset: asset)
+                        } label: {
+                            Label("删除", systemImage: "trash")
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 2)

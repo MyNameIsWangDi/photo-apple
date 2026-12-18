@@ -34,6 +34,7 @@ final class PhotoLibraryModel {
     var assets: [PHAsset] = []
     var filter: LibraryFilter = .all
     var isLoading = false
+    var errorMessage: String?
 
     let imageManager = PHCachingImageManager()
 
@@ -91,6 +92,31 @@ final class PhotoLibraryModel {
             }
         }
         assets = items
+    }
+
+    func toggleFavorite(for asset: PHAsset) async {
+        let target = !asset.isFavorite
+        let box = PhotoAssetBox(asset: asset)
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest(for: box.asset).isFavorite = target
+            }
+            loadAssets()
+        } catch {
+            errorMessage = "收藏操作失败：\(error.localizedDescription)"
+        }
+    }
+
+    func delete(_ asset: PHAsset) async {
+        let box = PhotoAssetBox(asset: asset)
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.deleteAssets([box.asset] as NSArray)
+            }
+            loadAssets()
+        } catch {
+            errorMessage = "删除失败：\(error.localizedDescription)"
+        }
     }
 
     func presentLimitedPicker() {

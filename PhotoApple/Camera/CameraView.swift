@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 nonisolated enum ProControl: String, Identifiable {
@@ -15,6 +16,10 @@ struct CameraView: View {
     @State private var model = CameraModel()
     @State private var level = LevelModel()
     @State private var activeProControl: ProControl?
+    @State private var previewStore = CameraPreviewStore()
+    @State private var focusIndicator: FocusIndicator?
+    @State private var focusHideTask: Task<Void, Never>?
+    @State private var pinchStartZoom: CGFloat?
     @Namespace private var glassNamespace
     @AppStorage(SettingsKey.showGrid) private var showGrid = false
     @AppStorage(SettingsKey.showLevel) private var showLevel = false
@@ -25,6 +30,7 @@ struct CameraView: View {
             viewfinder
 
             if model.isCameraAvailable && !model.authorizationDenied {
+                focusGestureLayer
                 if showGrid {
                     GridOverlayView()
                         .ignoresSafeArea()
@@ -37,7 +43,13 @@ struct CameraView: View {
             }
 
             overlays
+
+            if model.countdown > 0 {
+                countdownOverlay
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
         }
+        .animation(.snappy(duration: 0.2), value: model.countdown)
         .preferredColorScheme(.dark)
         .task {
             await model.start()
@@ -54,6 +66,9 @@ struct CameraView: View {
             if newMode != .pro {
                 activeProControl = nil
             }
+            if newMode == .video {
+                model.cancelCountdown()
+            }
         }
         .onChange(of: model.isFrontCamera) { _, _ in
             activeProControl = nil
@@ -61,6 +76,7 @@ struct CameraView: View {
         .onDisappear {
             model.stop()
             level.stop()
+            focusHideTask?.cancel()
         }
         .alert("提示", isPresented: alertBinding) {
             Button("好", role: .cancel) { model.errorMessage = nil }
@@ -83,7 +99,7 @@ struct CameraView: View {
     @ViewBuilder
     private var viewfinder: some View {
         if model.isCameraAvailable && !model.authorizationDenied {
-            CameraPreviewView(session: model.engine.session)
+            CameraPreviewView(session: model.engine.session, store: previewStore)
                 .ignoresSafeArea()
         } else {
             LinearGradient(
@@ -114,6 +130,75 @@ struct CameraView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Tap to focus & pinch to zoom
+
+    private var focusGestureLayer: some View {
+        GeometryReader { _ in
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(
+                        SpatialTapGesture()
+                            .onEnded { value in
+                                handleTapToFocus(at: value.location)
+                            }
+                    )
+                    .simultaneousGesture(
+                        MagnifyGesture()
+                            .onChanged { value in
+                                if pinchStartZoom == nil {
+                                    pinchStartZoom = model.zoomFactor
+                                }
+                                let start = pinchStartZoom ?? model.zoomFactor
+                                model.setZoomContinuous(start * value.magnification)
+                            }
+                            .onEnded { _ in
+                                pinchStartZoom = nil
+                            }
+                    )
+
+                if let indicator = focusIndicator {
+                    FocusReticleView()
+                        .position(indicator.location)
+                        .id(indicator.id)
+                        .transition(.scale(scale: 1.3).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func handleTapToFocus(at location: CGPoint) {
+        guard let layer = previewStore.layer else { return }
+        let devicePoint = layer.captureDevicePointConverted(fromLayerPoint: location)
+        model.focus(at: devicePoint)
+
+        let newIndicator = FocusIndicator(location: location)
+        focusHideTask?.cancel()
+        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+            focusIndicator = newIndicator
+        }
+        focusHideTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            if Task.isCancelled { return }
+            if focusIndicator?.id == newIndicator.id {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    focusIndicator = nil
+                }
+            }
+        }
+    }
+
+    private var countdownOverlay: some View {
+        Text("\(model.countdown)")
+            .font(.system(size: 110, weight: .bold, design: .rounded))
+            .foregroundStyle(.yellow)
+            .contentTransition(.numericText())
+            .shadow(color: .black.opacity(0.55), radius: 12, y: 4)
+            .allowsHitTesting(false)
     }
 
     // MARK: - Overlays
@@ -154,6 +239,17 @@ struct CameraView: View {
                 action: { model.cycleFlash() }
             )
             .accessibilityLabel("闪光灯")
+
+            if model.mode != .video {
+                GlassIconButton(
+                    systemName: "timer",
+                    isActive: model.timer != .off,
+                    action: { model.cycleTimer() }
+                )
+                .disabled(model.countdown > 0)
+                .opacity(model.countdown > 0 ? 0.4 : 1)
+                .accessibilityLabel(model.timer == .off ? "定时拍摄：关闭" : "定时拍摄：\(model.timer.title)")
+            }
 
             if model.isRecording {
                 recordingIndicator
@@ -539,7 +635,7 @@ struct CameraView: View {
                         in: .capsule
                     )
                     .glassEffectID(mode, in: glassNamespace)
-                    .disabled(model.isRecording)
+                    .disabled(model.isRecording || model.countdown > 0)
                 }
             }
         }
@@ -576,7 +672,14 @@ struct CameraView: View {
                     .stroke(.white.opacity(0.92), lineWidth: 4)
                     .frame(width: 78, height: 78)
 
-                if model.mode == .video && model.isRecording {
+                if model.countdown > 0 {
+                    Text("\(model.countdown)")
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundStyle(.yellow)
+                        .contentTransition(.numericText())
+                        .frame(width: 62, height: 62)
+                        .background(.white.opacity(0.14), in: Circle())
+                } else if model.mode == .video && model.isRecording {
                     RoundedRectangle(cornerRadius: 6)
                         .fill(.red)
                         .frame(width: 30, height: 30)
@@ -596,7 +699,15 @@ struct CameraView: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel(model.mode == .video ? "录制视频" : "拍照")
+        .accessibilityLabel(shutterAccessibilityLabel)
+    }
+
+    private var shutterAccessibilityLabel: String {
+        if model.countdown > 0 { return "取消倒计时" }
+        if model.mode == .video {
+            return model.isRecording ? "停止录制视频" : "录制视频"
+        }
+        return "拍照"
     }
 
     private func performPrimaryAction() {
@@ -607,6 +718,27 @@ struct CameraView: View {
         } else {
             model.primaryAction()
         }
+    }
+}
+
+// MARK: - Tap-to-focus reticle
+
+struct FocusIndicator: Identifiable, Equatable {
+    let id = UUID()
+    let location: CGPoint
+}
+
+struct FocusReticleView: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Color.yellow, lineWidth: 1.6)
+                .frame(width: 72, height: 72)
+            Circle()
+                .fill(Color.yellow)
+                .frame(width: 5, height: 5)
+        }
+        .shadow(color: .black.opacity(0.4), radius: 2)
     }
 }
 

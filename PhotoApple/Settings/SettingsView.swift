@@ -22,6 +22,8 @@ struct SettingsView: View {
                     LabeledContent("照片格式", value: "HEIF / ProRAW (DNG)")
                     LabeledContent("视频", value: "HEVC · 立体声")
                     LabeledContent("编辑方式", value: "非破坏性调整栈")
+                    LabeledContent("智能工具", value: "直方图 · 自动增强")
+                    LabeledContent("编辑复用", value: "拷贝 / 粘贴参数")
                     LabeledContent("处理位置", value: "全部在设备端完成")
                     Text("照片、视频与编辑数据只保存在本机与系统相册，不会上传到任何服务器。")
                         .font(.footnote)

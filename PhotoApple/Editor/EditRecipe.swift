@@ -11,6 +11,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
     case temperature
     case highlights
     case shadows
+    case clarity
     case sharpness
     case vignette
 
@@ -25,6 +26,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .temperature: return "色温"
         case .highlights: return "高光"
         case .shadows: return "阴影"
+        case .clarity: return "清晰度"
         case .sharpness: return "锐化"
         case .vignette: return "暗角"
         }
@@ -39,6 +41,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .temperature: return "thermometer.medium"
         case .highlights: return "sun.haze.fill"
         case .shadows: return "moon.fill"
+        case .clarity: return "wand.and.rays"
         case .sharpness: return "sparkles"
         case .vignette: return "camera.filters"
         }
@@ -53,6 +56,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .temperature: return 4000.0...9000.0
         case .highlights: return -1.0...1.0
         case .shadows: return -1.0...1.0
+        case .clarity: return 0.0...1.0
         case .sharpness: return 0.0...1.0
         case .vignette: return 0.0...1.0
         }
@@ -70,7 +74,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
             return "\(Int(value.rounded()))K"
         case .highlights, .shadows:
             return String(format: "%+.0f", value * 100)
-        case .sharpness, .vignette:
+        case .clarity, .sharpness, .vignette:
             return "\(Int((value * 100).rounded()))"
         }
     }
@@ -85,6 +89,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var temperature: Double = 6500  // K, 4000...9000
     var highlights: Double = 0      // -1...1
     var shadows: Double = 0         // -1...1
+    var clarity: Double = 0         // 0...1
     var sharpness: Double = 0       // 0...1
     var vignette: Double = 0        // 0...1
 
@@ -96,6 +101,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && temperature == 6500
             && highlights == 0
             && shadows == 0
+            && clarity == 0
             && sharpness == 0
             && vignette == 0
     }
@@ -109,6 +115,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .temperature: return temperature
         case .highlights: return highlights
         case .shadows: return shadows
+        case .clarity: return clarity
         case .sharpness: return sharpness
         case .vignette: return vignette
         }
@@ -124,6 +131,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .temperature: temperature = clamped
         case .highlights: highlights = clamped
         case .shadows: shadows = clamped
+        case .clarity: clarity = clamped
         case .sharpness: sharpness = clamped
         case .vignette: vignette = clamped
         }
@@ -138,6 +146,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .temperature: return 6500
         case .highlights: return 0
         case .shadows: return 0
+        case .clarity: return 0
         case .sharpness: return 0
         case .vignette: return 0
         }
@@ -191,6 +200,17 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             filter.inputImage = image
             filter.neutral = CIVector(x: 6500, y: 0)
             filter.targetNeutral = CIVector(x: CGFloat(temperature), y: 0)
+            if let output = filter.outputImage {
+                image = output
+            }
+        }
+
+        // 清晰度：大半径、低强度反锐化，增强中间调局部对比
+        if clarity > 0 {
+            let filter = CIFilter.unsharpMask()
+            filter.inputImage = image
+            filter.radius = 14
+            filter.intensity = Float(clarity * 0.85)
             if let output = filter.outputImage {
                 image = output
             }

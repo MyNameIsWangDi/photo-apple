@@ -49,6 +49,30 @@ nonisolated enum FlashOption: Sendable, Equatable {
     }
 }
 
+nonisolated enum CaptureTimer: Int, CaseIterable, Identifiable, Sendable {
+    case off = 0
+    case seconds3 = 3
+    case seconds10 = 10
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: return "关闭"
+        case .seconds3: return "3 秒"
+        case .seconds10: return "10 秒"
+        }
+    }
+
+    var next: CaptureTimer {
+        switch self {
+        case .off: return .seconds3
+        case .seconds3: return .seconds10
+        case .seconds10: return .off
+        }
+    }
+}
+
 @Observable
 final class CameraModel {
     /// 手动快门可选档位（秒）
@@ -76,6 +100,10 @@ final class CameraModel {
     var isFrontCamera = false
     var zoomFactor: CGFloat = 1
     var zoomPresets: [CGFloat] = [1, 2, 3, 5]
+    var minZoomFactor: CGFloat = 1
+    var maxZoomFactor: CGFloat = 5
+    var timer: CaptureTimer = .off
+    var countdown: Int = 0
     var exposureBias: Float = 0
     var isoValue: Float = 0
     var shutterSeconds: Double = 0
@@ -104,6 +132,7 @@ final class CameraModel {
     private var started = false
     private var recordingTicker: Task<Void, Never>?
     private var proTicker: Task<Void, Never>?
+    private var countdownTask: Task<Void, Never>?
 
     init() {
         preferProRAW = UserDefaults.standard.bool(forKey: SettingsKey.defaultProRAW)
@@ -139,6 +168,7 @@ final class CameraModel {
         engine.stop()
         recordingTicker?.cancel()
         proTicker?.cancel()
+        cancelCountdown()
         isSessionRunning = false
         isCapturing = false
         isRecording = false
@@ -160,9 +190,40 @@ final class CameraModel {
         engine.switchCamera()
     }
 
+    func cycleTimer() {
+        guard mode != .video, countdown == 0 else { return }
+        timer = timer.next
+    }
+
+    func cancelCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        countdown = 0
+    }
+
+    /// 预设倍率：平滑变焦过渡。
     func setZoom(_ factor: CGFloat) {
-        zoomFactor = factor
-        engine.setZoom(factor)
+        let clamped = min(max(factor, minZoomFactor), maxZoomFactor)
+        zoomFactor = clamped
+        engine.setZoom(clamped, animated: true)
+    }
+
+    /// 捏合手势：连续变焦，立即生效。
+    func setZoomContinuous(_ factor: CGFloat) {
+        let clamped = min(max(factor, minZoomFactor), maxZoomFactor)
+        zoomFactor = clamped
+        engine.setZoom(clamped, animated: false)
+    }
+
+    /// 点按取景框对焦与测光（自动退出当前手动对焦/曝光）。
+    func focus(at devicePoint: CGPoint) {
+        if manualFocusEnabled {
+            setManualFocusEnabled(false)
+        }
+        if manualExposureEnabled {
+            setManualExposureEnabled(false)
+        }
+        engine.focus(at: devicePoint, includeExposure: true)
     }
 
     func primaryAction() {
@@ -177,9 +238,40 @@ final class CameraModel {
                 }
             }
         case .photo, .pro:
+            if countdown > 0 {
+                cancelCountdown()
+                return
+            }
             guard !isCapturing else { return }
-            isCapturing = true
-            engine.capturePhoto(flash: flashMode.avMode, proRAW: isProRAWEnabled && supportsProRAW)
+            if timer == .off {
+                capturePhotoNow()
+            } else {
+                startCountdown()
+            }
+        }
+    }
+
+    private func capturePhotoNow() {
+        guard !isCapturing else { return }
+        isCapturing = true
+        engine.capturePhoto(flash: flashMode.avMode, proRAW: isProRAWEnabled && supportsProRAW)
+    }
+
+    private func startCountdown() {
+        countdownTask?.cancel()
+        countdown = timer.rawValue
+        countdownTask = Task { [weak self] in
+            var remaining = self?.timer.rawValue ?? 0
+            while remaining > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+                guard let self else { return }
+                remaining -= 1
+                self.countdown = remaining
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.countdownTask = nil
+            self.capturePhotoNow()
         }
     }
 
@@ -348,11 +440,14 @@ final class CameraModel {
             maxISO = max(min(caps.maxISO, 12800), minISO)
             manualISO = clampISO(manualISO)
             zoomPresets = caps.zoomPresets
+            minZoomFactor = min(caps.zoomPresets.first ?? 1.0, 1.0)
+            maxZoomFactor = max(caps.maxZoom, 1.0)
             if !caps.isFront {
                 zoomFactor = caps.zoomPresets.contains(1.0) ? 1.0 : (caps.zoomPresets.first ?? 1.0)
             } else {
                 zoomFactor = 1.0
             }
+            cancelCountdown()
 
             // 重新开始会话或切换镜头后，设备回到自动模式，模型状态同步复位
             manualExposureEnabled = false
@@ -380,6 +475,7 @@ final class CameraModel {
 
         case .captureFailed(let message):
             isCapturing = false
+            cancelCountdown()
             if isRecording {
                 isRecording = false
                 recordingTicker?.cancel()

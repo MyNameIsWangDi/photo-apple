@@ -30,14 +30,33 @@ struct PhotoEditorView: View {
                 Spacer()
             }
 
+            if let status = model.statusMessage {
+                Text(status)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.bottom, 330)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .allowsHitTesting(false)
+            }
+
             if model.isLoading {
                 ProgressView()
                     .controlSize(.large)
                     .tint(.white)
             }
         }
+        .animation(.snappy(duration: 0.25), value: model.statusMessage)
         .preferredColorScheme(.dark)
         .task { await model.load() }
+        .task(id: model.statusMessage) {
+            guard model.statusMessage != nil else { return }
+            try? await Task.sleep(for: .seconds(1.8))
+            if Task.isCancelled { return }
+            model.statusMessage = nil
+        }
         .alert("提示", isPresented: alertBinding) {
             Button("好", role: .cancel) {}
         } message: {
@@ -94,6 +113,51 @@ struct PhotoEditorView: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(model.isFavorite ? "取消收藏" : "收藏")
+
+            Menu {
+                Button {
+                    withAnimation(.snappy) {
+                        model.autoEnhance()
+                    }
+                } label: {
+                    Label("自动增强", systemImage: "wand.and.stars")
+                }
+                .disabled(!model.canAutoEnhance)
+
+                Divider()
+
+                Button {
+                    model.copyEdits()
+                } label: {
+                    Label("拷贝编辑参数", systemImage: "doc.on.doc")
+                }
+                Button {
+                    withAnimation(.snappy) {
+                        model.pasteEdits()
+                    }
+                } label: {
+                    Label("粘贴编辑参数", systemImage: "doc.on.clipboard")
+                }
+
+                Divider()
+
+                Button(role: .destructive) {
+                    withAnimation(.snappy) {
+                        model.resetAll()
+                    }
+                } label: {
+                    Label("重置全部", systemImage: "arrow.counterclockwise")
+                }
+                .disabled(model.recipe.isIdentity)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 42, height: 42)
+                    .contentShape(Circle())
+            }
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel("更多编辑操作")
 
             Button {
                 Task { await model.saveCopy() }
@@ -166,6 +230,10 @@ struct PhotoEditorView: View {
 
     private var controlsPanel: some View {
         VStack(spacing: 12) {
+            if !model.histogram.isEmpty {
+                HistogramView(histogram: model.histogram)
+            }
+
             presetRow
 
             Rectangle()
@@ -182,6 +250,8 @@ struct PhotoEditorView: View {
     private var presetRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                autoEnhanceChip
+
                 ForEach(EditPreset.allCases) { preset in
                     presetChip(preset)
                 }
@@ -204,6 +274,25 @@ struct PhotoEditorView: View {
             }
             .padding(.vertical, 2)
         }
+    }
+
+    private var autoEnhanceChip: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) {
+                model.autoEnhance()
+            }
+        } label: {
+            Label("自动", systemImage: "wand.and.stars")
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.yellow)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .disabled(!model.canAutoEnhance)
+        .accessibilityLabel("自动增强")
     }
 
     private func presetChip(_ preset: EditPreset) -> some View {
@@ -306,5 +395,42 @@ struct PhotoEditorView: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("重置当前参数")
         }
+    }
+}
+
+// MARK: - Luminance histogram
+
+struct HistogramView: View {
+    let histogram: [Double]
+
+    var body: some View {
+        Canvas { context, size in
+            guard histogram.count > 1 else { return }
+            var path = Path()
+            path.move(to: CGPoint(x: 0, y: size.height))
+            let step = size.width / CGFloat(histogram.count - 1)
+            for (index, value) in histogram.enumerated() {
+                let x = CGFloat(index) * step
+                let clamped = CGFloat(min(max(value, 0), 1))
+                let y = size.height * (1 - clamped)
+                path.addLine(to: CGPoint(x: x, y: y))
+            }
+            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.closeSubpath()
+            context.fill(
+                path,
+                with: .linearGradient(
+                    Gradient(colors: [Color.white.opacity(0.8), Color.yellow.opacity(0.55)]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: 0, y: size.height)
+                )
+            )
+        }
+        .frame(height: 46)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(.black.opacity(0.28), in: .rect(cornerRadius: 10))
+        .accessibilityLabel("亮度直方图")
     }
 }

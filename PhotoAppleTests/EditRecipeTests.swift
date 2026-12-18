@@ -84,4 +84,38 @@ struct EditRecipeTests {
             #expect(output.extent == input.extent, "预设 \(preset.title) 改变了输出尺寸")
         }
     }
+
+    // MARK: - Clarity & tool metadata
+
+    @Test func clarityContributesToIdentityAndExtent() {
+        var recipe = EditRecipe()
+        recipe.clarity = 0.5
+        #expect(!recipe.isIdentity)
+        let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let output = recipe.apply(to: input)
+        #expect(output.extent == input.extent)
+        recipe.clarity = 0
+        #expect(recipe.isIdentity)
+    }
+
+    @Test func toolMetadataIsComplete() {
+        #expect(EditTool.allCases.count == 10)
+        let neutralRecipe = EditRecipe()
+        for tool in EditTool.allCases {
+            #expect(!tool.title.isEmpty)
+            #expect(!tool.symbol.isEmpty)
+            #expect(tool.range.lowerBound < tool.range.upperBound)
+            let neutral = neutralRecipe.neutralValue(for: tool)
+            #expect(tool.range.contains(neutral))
+            #expect(!tool.displayValue(neutral).isEmpty)
+        }
+    }
+
+    @Test func clarityClampsToRange() {
+        var recipe = EditRecipe()
+        recipe.set(99, for: .clarity)
+        #expect(recipe.clarity == 1.0)
+        recipe.set(-5, for: .clarity)
+        #expect(recipe.clarity == 0.0)
+    }
 }

@@ -2,29 +2,35 @@
 
 面向 iPhone 的专业级拍照、录像、相册与修图应用：iOS 26 原生（Swift 6 + SwiftUI），采用 Liquid Glass 设计语言，所有照片与编辑数据只在设备端处理。
 
-> 当前阶段：**V1 功能完整版**（专业相机 + 图库 + 修图 + 设置）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
+> 当前阶段：**V1.2 专业版**（专业相机 + 图库管理 + 修图工作流 + 设置）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
 
 ## 功能一览
 
 ### 相机（AVFoundation）
 
 - 多摄虚拟设备：三摄 / 双广角自动识别，变焦预设覆盖 0.5× 超广角、1× 主摄与长焦（2× / 3× / 5× 等，按设备能力动态生成）；前后镜头切换。
-- 拍摄模式：照片、视频（含录音、录制计时、停止）、专业。
+- 拍摄模式：照片、视频（含录音、录制计时、停止）、专业；普通照片优先以 HEIF 保存，开启 RAW 时输出 DNG。
 - ProRAW：支持机型（A17 Pro 及以上后置）自动显示 RAW 按钮，可拍摄 DNG；设置中可设为默认开启。
+- 点按对焦 / 测光：点击取景框任意位置，AF/AE 切换到该点并显示对焦框，约 1.5 秒后自动恢复连续对焦曝光；手动模式下点按会自动退回自动。
+- 捏合变焦：取景框双指捏合连续变焦（0.5×–最大可用倍率）；点击变焦胶囊使用设备端平滑变焦过渡；视频与照片均启用防抖（若设备支持）。
+- 定时拍摄：关闭 / 3 秒 / 10 秒，倒计时期间可再次点击快门取消。
 - 专业模式：实时 ISO / 快门 / EV / 白平衡读数；手动曝光（ISO、快门 13 档 1/8000s–1/2s）、手动白平衡（2500–9000K）、手动对焦（滑轨）；一键恢复 AUTO / AF；自动模式下滑块调节曝光补偿 EV（-2…+2）。
 - 辅助：三分构图网格、重力感应水平仪（倾斜校正，接近水平时高亮提示）；设置中开关。
 
 ### 图库（PhotoKit）
 
 - 权限管理：自动申请读写真权限，支持「有限访问」横幅与系统管理面板入口，拒绝后提供跳转系统设置。
-- 网格浏览：全部 / 照片 / 视频 / 收藏 四个分类筛选；视频显示时长角标，收藏显示心形角标；下拉刷新与回到前台自动刷新。
+- 网格浏览：全部 / 照片 / 视频 / 收藏 四个分类筛选；视频显示时长角标，收藏显示心形角标；回到前台自动刷新。
+- 快捷管理：长按缩略图可快速收藏 / 取消收藏 / 删除（删除前有二次确认），操作后列表即时刷新。
 - 视频播放：AVKit 播放，显示时长与分辨率，支持收藏切换。
 - 点开照片直接进入修图。
 
 ### 修图（Core Image）
 
-- 9 项可调参数：曝光、对比度、饱和度、自然饱和度、色温、高光、阴影、锐化、暗角，实时预览。
+- 10 项可调参数：曝光、对比度、饱和度、自然饱和度、色温、高光、阴影、清晰度、锐化、暗角，实时预览；亮度直方图随调整实时更新。
 - 7 个内置预设：原片、通透、胶片、黑白、冷调、暖阳、浓郁；预设后仍可继续微调，滑动即脱离预设状态。
+- 自动增强：按原图平均亮度自动计算曝光补偿并优化对比、鲜艳度、清晰度与阴影/高光；可撤销、可继续微调。
+- 工作流：拷贝 / 粘贴编辑参数（JSON 经系统剪贴板，可跨照片复用；粘贴后若与预设一致会自动高亮）。
 - 撤销 / 重做（上限 60 步，一次连续拖动只记一步）；重置当前参数 / 重置全部。
 - 按住画面对比原图；收藏；「保存副本」按全尺寸重新渲染后写入系统相册，原图保持不变；保存后图库自动刷新。
 
@@ -43,11 +49,11 @@ PhotoApple/
   App/           入口与根 TabView
   Camera/        CameraEngine（AVCaptureSession 封装）/ CameraModel / CameraView / 预览层
   Library/       PhotoLibraryModel（PhotoKit）/ LibraryView / 缩略图 / VideoPlayerView
-  Editor/        EditRecipe（调整栈 + Core Image）/ EditPreset / PhotoEditorModel / PhotoEditorView
+  Editor/        EditRecipe（调整栈 + Core Image）/ EditPreset / ImageStatistics（直方图与自动增强）/ PhotoEditorModel / PhotoEditorView
   Settings/      设置与关于
   Shared/        GlassIconButton、LevelModel（水平仪）、AppSettings、ImageHelpers
   Resources/     Assets.xcassets（占位图标与强调色）
-PhotoAppleTests/ 单元测试（Swift Testing）：EditRecipe / EditPreset / 相机参数与读数
+PhotoAppleTests/ 单元测试（Swift Testing）：EditRecipe / EditPreset / 图像统计与自动增强 / 相机参数、定时与读数
 project.yml      XcodeGen 工程描述（唯一真源）
 .github/workflows/ios.yml  GitHub Actions：模拟器测试 + 真机 SDK 无签名编译
 ```
@@ -80,7 +86,7 @@ open PhotoApple.xcodeproj
 ## 路线图
 
 - **M1 相机 ✅**：多摄虚拟设备与 0.5×/长焦切换、手动 ISO/快门/白平衡/对焦、水平仪与网格、ProRAW；高分辨率（48MP/24MP）与 Log/ProRes 后续追加
-- **M2 修图 ✅（基础）**：9 参数 + 预设 + 撤销重做 + 对比原图 + 保存副本；曲线、HSL、局部调整、LUT、编辑数据写回系统相册（`PHContentEditingOutput`）后续追加
+- **M2 修图 ✅（进阶）**：10 参数 + 7 预设 + 直方图 + 自动增强 + 拷贝/粘贴参数 + 撤销重做 + 对比原图 + 保存副本；曲线、HSL、局部调整、LUT、编辑数据写回系统相册（`PHContentEditingOutput`）后续追加
 - **M3 视频**：AVFoundation 剪辑、调色、变速、导出
 - **M4 AI**：Vision 主体分割/消除、超分降噪（Core AI）、自然语言搜图（Foundation Models）、App Intents / 聚焦
 - **M5 上架**：订阅、TestFlight、审核素材

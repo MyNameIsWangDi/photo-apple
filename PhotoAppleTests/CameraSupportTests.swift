@@ -100,4 +100,54 @@ struct CameraSupportTests {
         model.recordingDuration = 75
         #expect(model.recordingTimeText == "01:15")
     }
+
+    // MARK: - V2 additions
+
+    @Test func captureTimerCycles() {
+        #expect(CaptureTimer.off.next == .seconds3)
+        #expect(CaptureTimer.seconds3.next == .seconds10)
+        #expect(CaptureTimer.seconds10.next == .off)
+        #expect(CaptureTimer.off.rawValue == 0)
+        #expect(CaptureTimer.seconds3.rawValue == 3)
+        #expect(CaptureTimer.seconds10.rawValue == 10)
+        #expect(CaptureTimer.allCases.count == 3)
+    }
+
+    @Test func timerDisabledInVideoMode() {
+        let model = CameraModel()
+        model.mode = .video
+        model.cycleTimer()
+        #expect(model.timer == .off)
+
+        model.mode = .photo
+        model.cycleTimer()
+        #expect(model.timer == .seconds3)
+        model.cycleTimer()
+        #expect(model.timer == .seconds10)
+        model.cycleTimer()
+        #expect(model.timer == .off)
+    }
+
+    @Test func zoomClampsToCapabilities() {
+        let model = CameraModel()
+        model.minZoomFactor = 0.5
+        model.maxZoomFactor = 8
+
+        model.setZoomContinuous(99)
+        #expect(model.zoomFactor == 8)
+        model.setZoomContinuous(0.1)
+        #expect(model.zoomFactor == 0.5)
+
+        model.setZoom(2)
+        #expect(model.zoomFactor == 2)
+        model.setZoom(100)
+        #expect(model.zoomFactor == 8)
+    }
+
+    @Test func countdownCancelsCleanly() {
+        let model = CameraModel()
+        model.cancelCountdown()
+        #expect(model.countdown == 0)
+        #expect(!model.isCapturing)
+    }
 }
