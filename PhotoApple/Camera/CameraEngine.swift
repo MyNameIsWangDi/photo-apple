@@ -33,7 +33,7 @@ nonisolated enum CameraEvent: Sendable {
 }
 
 /// 封装 AVCaptureSession 的底层引擎。所有会话与设备操作都在私有串行队列执行。
-nonisolated final class CameraEngine: NSObject, @unchecked Sendable {
+nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureFileOutputRecordingDelegate, @unchecked Sendable {
     let session = AVCaptureSession()
 
     private let sessionQueue = DispatchQueue(label: "com.mynameiswangdi.photoapple.camera.session")
@@ -265,7 +265,8 @@ nonisolated final class CameraEngine: NSObject, @unchecked Sendable {
                 settings.flashMode = .off
             }
 
-            if self.photoOutput.maxPhotoQualityPrioritization >= .quality {
+            let maxPrioritization = self.photoOutput.maxPhotoQualityPrioritization
+            if maxPrioritization.rawValue >= AVCapturePhotoOutput.QualityPrioritization.quality.rawValue {
                 settings.photoQualityPrioritization = .quality
             }
 
@@ -431,7 +432,7 @@ nonisolated final class CameraEngine: NSObject, @unchecked Sendable {
 
 // MARK: - AVCapturePhotoCaptureDelegate
 
-extension CameraEngine: AVCapturePhotoCaptureDelegate {
+extension CameraEngine {
     nonisolated func photoOutput(
         _ output: AVCapturePhotoOutput,
         didFinishProcessingPhoto photo: AVCapturePhoto,
@@ -451,7 +452,7 @@ extension CameraEngine: AVCapturePhotoCaptureDelegate {
 
 // MARK: - AVCaptureFileOutputRecordingDelegate
 
-extension CameraEngine: AVCaptureFileOutputRecordingDelegate {
+extension CameraEngine {
     nonisolated func fileOutput(
         _ output: AVCaptureFileOutput,
         didStartRecordingTo fileURL: URL,

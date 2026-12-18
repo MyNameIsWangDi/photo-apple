@@ -17,7 +17,7 @@ struct CameraSupportTests {
     @Test func shutterLabelFormatting() {
         #expect(CameraModel.shutterLabel(for: 1.0 / 8000.0) == "1/8000s")
         #expect(CameraModel.shutterLabel(for: 1.0 / 60.0) == "1/60s")
-        #expect(CameraModel.shutterLabel(for: 0.5) == "0.5s")
+        #expect(CameraModel.shutterLabel(for: 0.5) == "1/2s")
         #expect(CameraModel.shutterLabel(for: 1.0) == "1.0s")
     }
 
