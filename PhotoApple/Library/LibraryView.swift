@@ -1,0 +1,285 @@
+@preconcurrency import Photos
+import SwiftUI
+import UIKit
+
+nonisolated struct SelectedAsset: Identifiable {
+    let asset: PHAsset
+    var id: String { asset.localIdentifier }
+}
+
+struct LibraryView: View {
+    @State private var model = PhotoLibraryModel()
+    @State private var editingAsset: SelectedAsset?
+    @State private var videoAsset: SelectedAsset?
+
+    private let columns = [GridItem(.adaptive(minimum: 108), spacing: 2)]
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle("图库")
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            Task { await model.refresh() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel("刷新图库")
+                    }
+                }
+        }
+        .preferredColorScheme(.dark)
+        .task { await model.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.refresh() }
+        }
+        .onChange(of: editingAsset?.id) { _, newValue in
+            if newValue == nil {
+                Task { await model.refresh() }
+            }
+        }
+        .onChange(of: videoAsset?.id) { _, newValue in
+            if newValue == nil {
+                Task { await model.refresh() }
+            }
+        }
+        .fullScreenCover(item: $editingAsset) { selection in
+            PhotoEditorView(asset: selection.asset)
+        }
+        .fullScreenCover(item: $videoAsset) { selection in
+            VideoPlayerView(asset: selection.asset)
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.accessState {
+        case .unknown:
+            ProgressView("正在请求相册访问…")
+                .tint(.yellow)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+        case .denied:
+            permissionDenied
+
+        case .authorized, .limited:
+            if model.assets.isEmpty {
+                ContentUnavailableView(
+                    "暂无照片",
+                    systemImage: "photo.on.rectangle.angled",
+                    description: Text("用相机拍摄，或在系统相册中添加照片后会显示在这里")
+                )
+            } else {
+                libraryBody
+            }
+        }
+    }
+
+    private var libraryBody: some View {
+        VStack(spacing: 0) {
+            filterBar
+
+            if model.accessState == .limited {
+                limitedBanner
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+            }
+
+            if model.filteredAssets.isEmpty {
+                ContentUnavailableView(
+                    "该分类下暂无内容",
+                    systemImage: "photo.on.rectangle",
+                    description: Text("换个分类看看，或用相机拍摄新内容")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                grid
+            }
+        }
+    }
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(LibraryFilter.allCases) { filter in
+                    filterChip(filter)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+    }
+
+    private func filterChip(_ filter: LibraryFilter) -> some View {
+        let isSelected = model.filter == filter
+        return Button {
+            withAnimation(.snappy(duration: 0.25)) {
+                model.filter = filter
+            }
+        } label: {
+            Text(filter.title)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(isSelected ? Color.black : Color.white)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(), in: .capsule)
+    }
+
+    private var grid: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 2) {
+                ForEach(model.filteredAssets, id: \.localIdentifier) { asset in
+                    Button {
+                        if asset.mediaType == .image {
+                            editingAsset = SelectedAsset(asset: asset)
+                        } else {
+                            videoAsset = SelectedAsset(asset: asset)
+                        }
+                    } label: {
+                        AssetThumbnailView(asset: asset, manager: model.imageManager)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.bottom, 12)
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+
+    private var limitedBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "photo.badge.checkmark")
+                .foregroundStyle(.yellow)
+            Text("当前仅可访问你授权的照片")
+                .font(.footnote)
+                .foregroundStyle(.white.opacity(0.85))
+            Spacer()
+            Button("管理") {
+                model.presentLimitedPicker()
+            }
+            .font(.footnote.weight(.semibold))
+            .buttonStyle(.glass)
+        }
+        .padding(12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+    }
+
+    private var permissionDenied: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "photo.on.rectangle.angled")
+                .font(.system(size: 46, weight: .thin))
+                .foregroundStyle(.yellow.opacity(0.8))
+            Text("需要相册权限")
+                .font(.headline)
+            Text("请允许 PhotoApple 访问相册，以便浏览和编辑你的照片与视频。")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 36)
+            Button("前往系统设置") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.yellow)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Thumbnail
+
+struct AssetThumbnailView: View {
+    let asset: PHAsset
+    let manager: PHCachingImageManager
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color.white.opacity(0.06)
+
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .foregroundStyle(.white.opacity(0.25))
+            }
+
+            if asset.mediaType == .video {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Label(durationText, systemImage: "video.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(.black.opacity(0.55), in: .capsule)
+                    }
+                }
+                .padding(6)
+            }
+
+            if asset.isFavorite {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.yellow)
+                            .padding(5)
+                            .background(.black.opacity(0.45), in: .circle)
+                    }
+                    Spacer()
+                }
+                .padding(6)
+            }
+        }
+        .aspectRatio(1, contentMode: .fill)
+        .clipped()
+        .task(id: asset.localIdentifier) {
+            let size = CGSize(width: 600, height: 600)
+            image = await loadThumbnail(size: size)
+        }
+    }
+
+    private var durationText: String {
+        let total = Int(asset.duration.rounded())
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    private func loadThumbnail(size: CGSize) async -> UIImage? {
+        let payload: ImagePayload = await withCheckedContinuation { continuation in
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .highQualityFormat
+            options.resizeMode = .fast
+            options.isNetworkAccessAllowed = true
+            manager.requestImage(
+                for: asset,
+                targetSize: size,
+                contentMode: .aspectFill,
+                options: options
+            ) { result, info in
+                if let cancelled = info?[PHImageCancelledKey] as? Bool, cancelled {
+                    continuation.resume(returning: ImagePayload(image: nil))
+                    return
+                }
+                if let degraded = info?[PHImageResultIsDegradedKey] as? Bool, degraded {
+                    return
+                }
+                continuation.resume(returning: ImagePayload(image: result))
+            }
+        }
+        return payload.image
+    }
+}

@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# Xcode
+DerivedData/
+build/
+build-device/
+*.xcresult
+xcuserdata/
+*.xcuserstate
+
+# XcodeGen 生成物（由 project.yml 生成，不入库）
+PhotoApple.xcodeproj/
+PhotoApple/Info.plist
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# 本地环境
+*.local.xcconfig

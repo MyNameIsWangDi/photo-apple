@@ -1,0 +1,253 @@
+@preconcurrency import Photos
+import CoreImage
+import Observation
+import UIKit
+
+@Observable
+final class PhotoEditorModel {
+    let asset: PHAsset
+
+    var recipe = EditRecipe()
+    var selectedTool: EditTool = .exposure
+    var activePreset: EditPreset? = .original
+
+    var originalImage: UIImage?
+    var previewImage: UIImage?
+    var isLoading = true
+    var isSaving = false
+    var errorMessage: String?
+    var savedMessage: String?
+    var isFavorite: Bool
+    var isComparing = false
+
+    private let imageManager = PHCachingImageManager()
+    private let ciContext = CIContext()
+    private var sourceCIImage: CIImage?
+    private let maxPreviewDimension: CGFloat = 1600
+
+    private var undoStack: [EditRecipe] = []
+    private var redoStack: [EditRecipe] = []
+    private var sliderBaseline: EditRecipe?
+
+    init(asset: PHAsset) {
+        self.asset = asset
+        self.isFavorite = asset.isFavorite
+    }
+
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+
+    // MARK: - Loading
+
+    func load() async {
+        guard originalImage == nil else { return }
+        isLoading = true
+        defer { isLoading = false }
+
+        let size = CGSize(width: maxPreviewDimension, height: maxPreviewDimension)
+        let image = await requestImage(targetSize: size, contentMode: .aspectFit, resizeMode: .exact)
+        guard let image else {
+            errorMessage = "无法加载照片"
+            return
+        }
+
+        let normalized = image.normalizedUp()
+        originalImage = normalized
+        previewImage = normalized
+        if let cgImage = normalized.cgImage {
+            sourceCIImage = CIImage(cgImage: cgImage)
+        } else {
+            errorMessage = "无法解析照片像素"
+        }
+    }
+
+    // MARK: - Adjustments
+
+    /// 滑块开始拖动：记录基准状态，整段拖动只生成一条撤销记录。
+    func beginSliderEdit() {
+        if sliderBaseline == nil {
+            sliderBaseline = recipe
+        }
+        if activePreset != nil {
+            activePreset = nil
+        }
+    }
+
+    func setSelectedValue(_ value: Double) {
+        if sliderBaseline == nil {
+            sliderBaseline = recipe
+        }
+        if activePreset != nil {
+            activePreset = nil
+        }
+        recipe.set(value, for: selectedTool)
+        rerender()
+    }
+
+    func endSliderEdit() {
+        guard let baseline = sliderBaseline else { return }
+        sliderBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    func selectPreset(_ preset: EditPreset) {
+        applyRecipe(preset.recipe, preset: preset)
+    }
+
+    func resetSelectedTool() {
+        var updated = recipe
+        updated.set(recipe.neutralValue(for: selectedTool), for: selectedTool)
+        applyRecipe(updated, preset: nil)
+    }
+
+    func resetAll() {
+        applyRecipe(EditRecipe(), preset: .original)
+    }
+
+    func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(recipe)
+        recipe = previous
+        activePreset = nil
+        sliderBaseline = nil
+        rerender()
+    }
+
+    func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(recipe)
+        recipe = next
+        activePreset = nil
+        sliderBaseline = nil
+        rerender()
+    }
+
+    func toggleFavorite() async {
+        let newValue = !isFavorite
+        let box = PhotoAssetBox(asset: asset)
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest(for: box.asset).isFavorite = newValue
+            }
+            isFavorite = newValue
+        } catch {
+            errorMessage = "收藏操作失败：\(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - History
+
+    private func recordHistory(from baseline: EditRecipe) {
+        guard baseline != recipe else { return }
+        undoStack.append(baseline)
+        if undoStack.count > 60 {
+            undoStack.removeFirst()
+        }
+        redoStack.removeAll()
+    }
+
+    private func applyRecipe(_ newRecipe: EditRecipe, preset: EditPreset?) {
+        guard newRecipe != recipe else {
+            activePreset = preset
+            return
+        }
+        recordHistory(from: recipe)
+        sliderBaseline = nil
+        recipe = newRecipe
+        activePreset = preset
+        rerender()
+    }
+
+    // MARK: - Rendering
+
+    private func rerender() {
+        guard let source = sourceCIImage else { return }
+        if recipe.isIdentity {
+            previewImage = originalImage
+            return
+        }
+        let output = recipe.apply(to: source)
+        if let cgImage = ciContext.createCGImage(output, from: source.extent) {
+            previewImage = UIImage(cgImage: cgImage)
+        }
+    }
+
+    // MARK: - Export
+
+    /// 将调整后的照片另存为新照片，原图保持不变。
+    func saveCopy() async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            errorMessage = "没有相册写入权限，无法保存"
+            return
+        }
+
+        // 全尺寸载入原图用于导出
+        let fullImage = await requestImage(
+            targetSize: PHImageManagerMaximumSize,
+            contentMode: .aspectFit,
+            resizeMode: .none
+        ) ?? originalImage
+
+        guard let fullImage, let cgImage = fullImage.normalizedUp().cgImage else {
+            errorMessage = "无法读取原图"
+            return
+        }
+
+        let source = CIImage(cgImage: cgImage)
+        let output = recipe.isIdentity ? source : recipe.apply(to: source)
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+
+        guard let data = ciContext.jpegRepresentation(of: output, colorSpace: colorSpace, options: [:]) else {
+            errorMessage = "导出图片失败"
+            return
+        }
+
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .photo, data: data, options: nil)
+            }
+            savedMessage = "已保存为新照片，原图未修改"
+        } catch {
+            errorMessage = "保存失败：\(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Image loading
+
+    private func requestImage(
+        targetSize: CGSize,
+        contentMode: PHImageContentMode,
+        resizeMode: PHImageRequestOptionsResizeMode
+    ) async -> UIImage? {
+        let payload: ImagePayload = await withCheckedContinuation { continuation in
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .highQualityFormat
+            options.resizeMode = resizeMode
+            options.isNetworkAccessAllowed = true
+            options.version = .current
+            options.isSynchronous = false
+            self.imageManager.requestImage(
+                for: asset,
+                targetSize: targetSize,
+                contentMode: contentMode,
+                options: options
+            ) { image, info in
+                if let cancelled = info?[PHImageCancelledKey] as? Bool, cancelled {
+                    continuation.resume(returning: ImagePayload(image: nil))
+                    return
+                }
+                if let degraded = info?[PHImageResultIsDegradedKey] as? Bool, degraded {
+                    return
+                }
+                continuation.resume(returning: ImagePayload(image: image))
+            }
+        }
+        return payload.image
+    }
+}

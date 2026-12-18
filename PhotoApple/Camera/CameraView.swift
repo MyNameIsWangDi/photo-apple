@@ -1,0 +1,663 @@
+import SwiftUI
+
+nonisolated enum ProControl: String, Identifiable {
+    case iso
+    case shutter
+    case whiteBalance
+    case focus
+
+    var id: String { rawValue }
+}
+
+struct CameraView: View {
+    var onOpenLibrary: () -> Void = {}
+
+    @State private var model = CameraModel()
+    @State private var level = LevelModel()
+    @State private var activeProControl: ProControl?
+    @Namespace private var glassNamespace
+    @AppStorage(SettingsKey.showGrid) private var showGrid = false
+    @AppStorage(SettingsKey.showLevel) private var showLevel = false
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            viewfinder
+
+            if model.isCameraAvailable && !model.authorizationDenied {
+                if showGrid {
+                    GridOverlayView()
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
+                if showLevel, let angle = level.rollAngle {
+                    LevelIndicatorView(angle: angle)
+                        .allowsHitTesting(false)
+                }
+            }
+
+            overlays
+        }
+        .preferredColorScheme(.dark)
+        .task {
+            await model.start()
+            if showLevel { level.start() }
+        }
+        .onChange(of: showLevel) { _, newValue in
+            if newValue, model.isCameraAvailable {
+                level.start()
+            } else {
+                level.stop()
+            }
+        }
+        .onChange(of: model.mode) { _, newMode in
+            if newMode != .pro {
+                activeProControl = nil
+            }
+        }
+        .onChange(of: model.isFrontCamera) { _, _ in
+            activeProControl = nil
+        }
+        .onDisappear {
+            model.stop()
+            level.stop()
+        }
+        .alert("提示", isPresented: alertBinding) {
+            Button("好", role: .cancel) { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+
+    private var alertBinding: Binding<Bool> {
+        Binding(
+            get: { model.errorMessage != nil },
+            set: { newValue in
+                if !newValue { model.errorMessage = nil }
+            }
+        )
+    }
+
+    // MARK: - Viewfinder
+
+    @ViewBuilder
+    private var viewfinder: some View {
+        if model.isCameraAvailable && !model.authorizationDenied {
+            CameraPreviewView(session: model.engine.session)
+                .ignoresSafeArea()
+        } else {
+            LinearGradient(
+                colors: [Color(white: 0.14), Color.black, Color(white: 0.05)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+            .overlay {
+                VStack(spacing: 12) {
+                    Image(systemName: model.authorizationDenied ? "camera.fill" : "camera.aperture")
+                        .font(.system(size: 46, weight: .thin))
+                        .foregroundStyle(.white.opacity(0.45))
+                    Text(model.authorizationDenied ? "需要相机权限" : "相机预览")
+                        .font(.headline)
+                        .foregroundStyle(.white.opacity(0.9))
+                    Text(model.authorizationDenied ? "请在系统设置中允许 PhotoApple 访问相机" : "在 iPhone 真机上运行以查看实时取景")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                    if model.authorizationDenied {
+                        Button("打开系统设置") { model.openSettings() }
+                            .buttonStyle(.glassProminent)
+                            .tint(.yellow)
+                            .padding(.top, 6)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Overlays
+
+    private var overlays: some View {
+        VStack(spacing: 0) {
+            topBar
+            Spacer(minLength: 0)
+
+            if model.mode == .pro, model.isCameraAvailable {
+                proPanel
+            } else if model.isCameraAvailable && !model.authorizationDenied {
+                evSliderRow
+                    .padding(.bottom, 10)
+            }
+
+            if model.isRecording {
+                recordingIndicator
+                    .padding(.bottom, 10)
+            }
+
+            if model.isCameraAvailable && !model.authorizationDenied {
+                zoomBar
+            }
+
+            bottomControls
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 10) {
+            GlassIconButton(
+                systemName: model.flashMode.symbol,
+                isActive: model.flashMode != .off,
+                action: { model.cycleFlash() }
+            )
+            .accessibilityLabel("闪光灯")
+
+            if model.isRecording {
+                recordingIndicator
+            }
+
+            Spacer()
+
+            if model.supportsProRAW {
+                Button {
+                    model.toggleProRAW()
+                } label: {
+                    Text("RAW")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .foregroundStyle(model.isProRAWEnabled ? Color.black : Color.white)
+                        .frame(width: 46, height: 46)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(
+                    model.isProRAWEnabled ? .regular.tint(.yellow).interactive() : .regular.interactive(),
+                    in: .circle
+                )
+                .accessibilityLabel("ProRAW")
+            }
+        }
+    }
+
+    private var recordingIndicator: some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(.red)
+                .frame(width: 8, height: 8)
+            Text(model.recordingTimeText)
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    // MARK: - Exposure compensation
+
+    private var evSliderRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "plusminus")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.8))
+            Slider(
+                value: Binding(
+                    get: { Double(model.exposureBias) },
+                    set: { model.setExposureBias(Float($0)) }
+                ),
+                in: -2...2,
+                step: 0.1
+            )
+            .tint(.yellow)
+            Text(model.exposureBiasText + " EV")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white)
+                .frame(width: 56, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+
+    // MARK: - Pro panel
+
+    private var proPanel: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                proMetric(title: "ISO", value: model.isoText)
+                proDivider
+                proMetric(title: "快门", value: model.shutterText)
+                proDivider
+                proMetric(title: "EV", value: model.exposureBiasText)
+                proDivider
+                proMetric(title: "白平衡", value: model.wbText)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
+            .glassEffect(.regular, in: .rect(cornerRadius: 18))
+
+            proControlChips
+
+            if let control = activeProControl {
+                proSliderRow(for: control)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if !model.manualExposureEnabled {
+                evSliderRow
+            }
+        }
+        .padding(.bottom, 10)
+        .animation(.snappy(duration: 0.25), value: activeProControl)
+        .animation(.snappy(duration: 0.25), value: model.manualExposureEnabled)
+    }
+
+    private func proMetric(title: String, value: String) -> some View {
+        VStack(spacing: 3) {
+            Text(title)
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.55))
+            Text(value)
+                .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var proDivider: some View {
+        Rectangle()
+            .fill(.white.opacity(0.15))
+            .frame(width: 1, height: 26)
+    }
+
+    private var proControlChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                proChip(
+                    title: "曝光",
+                    value: model.manualExposureEnabled ? "手动" : "自动",
+                    isActive: model.manualExposureEnabled
+                ) {
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if model.manualExposureEnabled {
+                            model.setManualExposureEnabled(false)
+                            if activeProControl == .iso || activeProControl == .shutter {
+                                activeProControl = nil
+                            }
+                        } else {
+                            model.setManualExposureEnabled(true)
+                        }
+                    }
+                }
+
+                proChip(title: "ISO", value: model.isoText, isActive: activeProControl == .iso) {
+                    guard model.supportsManualExposure else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if !model.manualExposureEnabled {
+                            model.setManualExposureEnabled(true)
+                        }
+                        activeProControl = activeProControl == .iso ? nil : .iso
+                    }
+                }
+
+                proChip(title: "快门", value: model.shutterText, isActive: activeProControl == .shutter) {
+                    guard model.supportsManualExposure else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if !model.manualExposureEnabled {
+                            model.setManualExposureEnabled(true)
+                        }
+                        activeProControl = activeProControl == .shutter ? nil : .shutter
+                    }
+                }
+
+                proChip(title: "WB", value: model.wbText, isActive: activeProControl == .whiteBalance) {
+                    guard model.supportsManualWhiteBalance else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if activeProControl == .whiteBalance {
+                            activeProControl = nil
+                        } else {
+                            if !model.manualWhiteBalanceEnabled {
+                                model.setManualWhiteBalanceEnabled(true)
+                            }
+                            activeProControl = .whiteBalance
+                        }
+                    }
+                }
+
+                proChip(title: "对焦", value: model.focusText, isActive: activeProControl == .focus) {
+                    guard model.supportsManualFocus else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if activeProControl == .focus {
+                            activeProControl = nil
+                        } else {
+                            if !model.manualFocusEnabled {
+                                model.setManualFocusEnabled(true)
+                            }
+                            activeProControl = .focus
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func proChip(title: String, value: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(isActive ? Color.black.opacity(0.65) : Color.white.opacity(0.65))
+                Text(value)
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(isActive ? Color.black : Color.white)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(isActive ? .regular.tint(.yellow).interactive() : .regular.interactive(), in: .capsule)
+    }
+
+    @ViewBuilder
+    private func proSliderRow(for control: ProControl) -> some View {
+        HStack(spacing: 10) {
+            switch control {
+            case .iso:
+                Slider(
+                    value: Binding(
+                        get: { Double(model.manualISO) },
+                        set: { model.setManualISO(Float($0)) }
+                    ),
+                    in: Double(model.minISO)...Double(model.maxISO),
+                    step: 1
+                )
+                .tint(.yellow)
+                proValueText("ISO \(Int(model.manualISO.rounded()))")
+                proResetButton(title: "AUTO") {
+                    model.setManualExposureEnabled(false)
+                    activeProControl = nil
+                }
+            case .shutter:
+                Slider(
+                    value: Binding(
+                        get: { Double(model.manualShutterIndex) },
+                        set: { model.setManualShutterIndex(Int($0.rounded())) }
+                    ),
+                    in: 0...Double(CameraModel.manualShutterPresets.count - 1),
+                    step: 1
+                )
+                .tint(.yellow)
+                proValueText(model.manualShutterLabel)
+                proResetButton(title: "AUTO") {
+                    model.setManualExposureEnabled(false)
+                    activeProControl = nil
+                }
+            case .whiteBalance:
+                Slider(
+                    value: Binding(
+                        get: { Double(model.wbTemperature) },
+                        set: { model.setWBTemperature(Float($0)) }
+                    ),
+                    in: 2500...9000,
+                    step: 50
+                )
+                .tint(.yellow)
+                proValueText("\(Int(model.wbTemperature.rounded()))K")
+                proResetButton(title: "AUTO") {
+                    model.setManualWhiteBalanceEnabled(false)
+                    activeProControl = nil
+                }
+            case .focus:
+                Slider(
+                    value: Binding(
+                        get: { Double(model.focusLensPosition) },
+                        set: { model.setFocusLensPosition(Float($0)) }
+                    ),
+                    in: 0...1
+                )
+                .tint(.yellow)
+                proValueText(model.focusText)
+                proResetButton(title: "AF") {
+                    model.setManualFocusEnabled(false)
+                    activeProControl = nil
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+
+    private func proValueText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .frame(width: 64, alignment: .trailing)
+    }
+
+    private func proResetButton(title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 9)
+                .frame(height: 28)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
+    }
+
+    // MARK: - Zoom
+
+    private var zoomBar: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(model.zoomPresets, id: \.self) { preset in
+                    let isSelected = model.zoomFactor == preset
+                    Button {
+                        model.setZoom(preset)
+                    } label: {
+                        Text(model.zoomLabel(preset))
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(isSelected ? Color.black : Color.white)
+                            .frame(minWidth: 42, minHeight: 36)
+                            .padding(.horizontal, 4)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(
+                        isSelected
+                            ? .regular.tint(.yellow).interactive()
+                            : .regular.interactive(),
+                        in: .capsule
+                    )
+                    .glassEffectID(preset, in: glassNamespace)
+                    .accessibilityLabel("变焦 \(model.zoomLabel(preset))")
+                }
+            }
+        }
+        .padding(.bottom, 16)
+    }
+
+    // MARK: - Bottom controls
+
+    private var bottomControls: some View {
+        VStack(spacing: 14) {
+            modePicker
+
+            HStack {
+                lastThumbnailButton
+
+                Spacer()
+
+                shutterButton
+
+                Spacer()
+
+                GlassIconButton(systemName: "camera.rotate", size: 50) {
+                    model.switchCamera()
+                }
+                .accessibilityLabel("切换镜头")
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+
+    private var modePicker: some View {
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                ForEach(CaptureMode.allCases) { mode in
+                    let isSelected = model.mode == mode
+                    Button {
+                        withAnimation(.snappy(duration: 0.3)) {
+                            model.mode = mode
+                        }
+                    } label: {
+                        Text(mode.title)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(isSelected ? Color.black : Color.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(
+                        isSelected
+                            ? .regular.tint(.yellow).interactive()
+                            : .regular.interactive(),
+                        in: .capsule
+                    )
+                    .glassEffectID(mode, in: glassNamespace)
+                    .disabled(model.isRecording)
+                }
+            }
+        }
+    }
+
+    private var lastThumbnailButton: some View {
+        Button(action: onOpenLibrary) {
+            Group {
+                if let thumbnail = model.lastCapturedThumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+            }
+            .frame(width: 46, height: 46)
+            .clipShape(Circle())
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("打开图库")
+    }
+
+    private var shutterButton: some View {
+        Button {
+            performPrimaryAction()
+        } label: {
+            ZStack {
+                Circle()
+                    .stroke(.white.opacity(0.92), lineWidth: 4)
+                    .frame(width: 78, height: 78)
+
+                if model.mode == .video && model.isRecording {
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(.red)
+                        .frame(width: 30, height: 30)
+                } else if model.isCapturing {
+                    ProgressView()
+                        .tint(.black)
+                        .frame(width: 62, height: 62)
+                        .background(.white.opacity(0.9), in: Circle())
+                } else {
+                    Circle()
+                        .fill(model.mode == .video ? Color.red : Color.white)
+                        .frame(width: 62, height: 62)
+                }
+            }
+            .frame(width: 86, height: 86)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel(model.mode == .video ? "录制视频" : "拍照")
+    }
+
+    private func performPrimaryAction() {
+        if model.authorizationDenied {
+            model.errorMessage = "请在系统设置中允许 PhotoApple 访问相机"
+        } else if !model.isCameraAvailable {
+            model.errorMessage = "当前设备没有可用的相机（模拟器不支持相机）"
+        } else {
+            model.primaryAction()
+        }
+    }
+}
+
+// MARK: - Composition grid
+
+struct GridOverlayView: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Path { path in
+                let width = proxy.size.width
+                let height = proxy.size.height
+                for index in 1...2 {
+                    let x = width * CGFloat(index) / 3.0
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: height))
+                    let y = height * CGFloat(index) / 3.0
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: width, y: y))
+                }
+            }
+            .stroke(Color.white.opacity(0.35), lineWidth: 0.5)
+        }
+    }
+}
+
+// MARK: - Level indicator
+
+struct LevelIndicatorView: View {
+    let angle: Double
+
+    private var isLevel: Bool { abs(angle) < 0.035 }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Capsule()
+                    .fill(.white.opacity(0.55))
+                    .frame(width: 120, height: 2)
+                Capsule()
+                    .fill(isLevel ? Color.yellow : Color.white.opacity(0.9))
+                    .frame(width: 64, height: 2)
+            }
+            .rotationEffect(.radians(-angle))
+            .animation(.linear(duration: 0.05), value: angle)
+
+            if isLevel {
+                Text("水平")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(.yellow)
+            }
+        }
+        .shadow(color: .black.opacity(0.35), radius: 2)
+    }
+}
