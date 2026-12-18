@@ -103,7 +103,7 @@ final class PhotoLibraryModel {
         while let presented = top.presentedViewController {
             top = presented
         }
-        PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: top)
+        PHPhotoLibrary.presentLimitedLibraryPicker(from: top)
     }
 }
 
