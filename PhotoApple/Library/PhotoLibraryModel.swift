@@ -1,4 +1,5 @@
 @preconcurrency import Photos
+@preconcurrency import PhotosUI
 import Observation
 import UIKit
 
@@ -103,7 +104,7 @@ final class PhotoLibraryModel {
         while let presented = top.presentedViewController {
             top = presented
         }
-        PHPhotoLibrary.presentLimitedLibraryPicker(from: top)
+        PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: top)
     }
 }
 
