@@ -263,9 +263,10 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
                    AVCapturePhotoOutput.isAppleProRAWPixelFormat($0)
                }) {
                 settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
-            } else if self.photoOutput.availablePhotoFileTypes.contains(.heic) {
-                // 优先 HEIF：同画质下体积更小
-                settings = AVCapturePhotoSettings(fileType: .heic)
+            } else if self.photoOutput.availablePhotoFileTypes.contains(.heic),
+                      self.photoOutput.availablePhotoCodecTypes.contains(.hevc) {
+                // 优先 HEIF（HEVC 编码）：同画质下体积更小
+                settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
             } else {
                 settings = AVCapturePhotoSettings()
             }
