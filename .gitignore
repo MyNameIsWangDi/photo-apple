@@ -19,3 +19,4 @@ PhotoApple/Info.plist
 
 # 本地环境
 *.local.xcconfig
+screenshots/
