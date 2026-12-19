@@ -79,6 +79,26 @@ jobs:
         run: |
           set -o pipefail
           DEST="platform=iOS Simulator,id=${SIMULATOR_UDID}"
+          if ! xcrun simctl list devices available | grep -q "${SIMULATOR_UDID}"; then
+            echo "::warning::Prepared simulator ${SIMULATOR_UDID} is no longer available; re-selecting an iPhone simulator"
+            for attempt in 1 2 3; do
+              NEW_UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; devs=[x for k,v in d.items() if '.iOS-' in k for x in v if x.get('isAvailable',True) and 'iPhone' in x['name']]; devs.sort(key=lambda x: (x['name'] != 'iPhone 17 Pro', x['name'])); print(devs[0]['udid'] if devs else '')")
+              if [ -n "$NEW_UDID" ]; then
+                SIMULATOR_UDID="$NEW_UDID"
+                echo "Fallback simulator: $SIMULATOR_UDID"
+                xcrun simctl boot "$SIMULATOR_UDID" || true
+                xcrun simctl bootstatus "$SIMULATOR_UDID" -b || true
+                break
+              fi
+              echo "No iPhone simulator found yet (attempt $attempt), waiting for CoreSimulator..."
+              sleep 10
+            done
+            DEST="platform=iOS Simulator,id=${SIMULATOR_UDID}"
+          fi
+          if ! xcrun simctl list devices available | grep -q "${SIMULATOR_UDID}"; then
+            echo "No specific simulator available; using latest iPhone name destination"
+            DEST="platform=iOS Simulator,name=iPhone 17 Pro,OS=latest"
+          fi
           echo "Testing on destination: $DEST"
           xcodebuild test \
             -project PhotoApple.xcodeproj \
