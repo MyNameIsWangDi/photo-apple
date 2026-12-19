@@ -52,6 +52,7 @@ nonisolated enum EditPreset: String, CaseIterable, Identifiable, Sendable {
             recipe.vignette = 0.35
             recipe.clarity = 0.1
             recipe.sharpness = 0.15
+            recipe.grain = 0.28
             return recipe
 
         case .mono:
@@ -62,6 +63,7 @@ nonisolated enum EditPreset: String, CaseIterable, Identifiable, Sendable {
             recipe.clarity = 0.15
             recipe.sharpness = 0.3
             recipe.vignette = 0.25
+            recipe.grain = 0.18
             return recipe
 
         case .cool:
@@ -72,6 +74,7 @@ nonisolated enum EditPreset: String, CaseIterable, Identifiable, Sendable {
             recipe.vibrance = 0.15
             recipe.shadows = 0.15
             recipe.clarity = 0.1
+            recipe.grain = 0.06
             return recipe
 
         case .warm:
@@ -83,6 +86,7 @@ nonisolated enum EditPreset: String, CaseIterable, Identifiable, Sendable {
             recipe.vibrance = 0.2
             recipe.highlights = 0.1
             recipe.clarity = 0.1
+            recipe.grain = 0.08
             return recipe
 
         case .punch:
@@ -93,6 +97,7 @@ nonisolated enum EditPreset: String, CaseIterable, Identifiable, Sendable {
             recipe.clarity = 0.25
             recipe.sharpness = 0.35
             recipe.vignette = 0.2
+            recipe.grain = 0.08
             return recipe
         }
     }

@@ -36,7 +36,47 @@ final class PhotoLibraryModel {
     var isLoading = false
     var errorMessage: String?
 
+    // MARK: - 多选
+
+    var isSelecting = false
+    var selectedIDs: Set<String> = []
+
     let imageManager = PHCachingImageManager()
+
+    var selectionCount: Int { selectedIDs.count }
+
+    var allSelected: Bool {
+        let visible = filteredAssets
+        return !visible.isEmpty && visible.allSatisfy { selectedIDs.contains($0.localIdentifier) }
+    }
+
+    func toggleSelecting() {
+        isSelecting.toggle()
+        if !isSelecting {
+            selectedIDs.removeAll()
+        }
+    }
+
+    func toggleSelection(_ asset: PHAsset) {
+        let id = asset.localIdentifier
+        if selectedIDs.contains(id) {
+            selectedIDs.remove(id)
+        } else {
+            selectedIDs.insert(id)
+        }
+    }
+
+    func toggleSelectAll() {
+        if allSelected {
+            selectedIDs.removeAll()
+        } else {
+            selectedIDs = Set(filteredAssets.map(\.localIdentifier))
+        }
+    }
+
+    func selectedAssets() -> [PHAsset] {
+        assets.filter { selectedIDs.contains($0.localIdentifier) }
+    }
 
     var filteredAssets: [PHAsset] {
         switch filter {
@@ -92,6 +132,7 @@ final class PhotoLibraryModel {
             }
         }
         assets = items
+        selectedIDs.formIntersection(Set(items.map(\.localIdentifier)))
     }
 
     func toggleFavorite(for asset: PHAsset) async {
@@ -108,15 +149,47 @@ final class PhotoLibraryModel {
     }
 
     func delete(_ asset: PHAsset) async {
-        let box = PhotoAssetBox(asset: asset)
+        await deleteAssets([asset])
+    }
+
+    func deleteSelected() async {
+        await deleteAssets(selectedAssets())
+    }
+
+    /// 批量设置收藏状态（供多选操作使用）。
+    func setFavorite(_ favorite: Bool, for assets: [PHAsset]) async {
+        guard !assets.isEmpty else { return }
+        let boxes = assets.map { PhotoAssetBox(asset: $0) }
         do {
             try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.deleteAssets([box.asset] as NSArray)
+                for box in boxes {
+                    PHAssetChangeRequest(for: box.asset).isFavorite = favorite
+                }
             }
+            exitSelection()
+            loadAssets()
+        } catch {
+            errorMessage = (favorite ? "收藏失败：" : "取消收藏失败：") + error.localizedDescription
+        }
+    }
+
+    private func deleteAssets(_ targets: [PHAsset]) async {
+        guard !targets.isEmpty else { return }
+        let boxes = targets.map { PhotoAssetBox(asset: $0) }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.deleteAssets(boxes.map(\.asset) as NSArray)
+            }
+            exitSelection()
             loadAssets()
         } catch {
             errorMessage = "删除失败：\(error.localizedDescription)"
         }
+    }
+
+    private func exitSelection() {
+        selectedIDs.removeAll()
+        isSelecting = false
     }
 
     func presentLimitedPicker() {

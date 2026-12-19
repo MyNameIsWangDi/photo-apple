@@ -13,21 +13,44 @@ struct LibraryView: View {
     @State private var videoAsset: SelectedAsset?
     @State private var pendingDelete: SelectedAsset?
     @State private var infoAsset: SelectedAsset?
+    @State private var pendingBatchDelete = false
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 2)]
 
     var body: some View {
         NavigationStack {
             content
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if model.isSelecting {
+                        selectionBar
+                    }
+                }
                 .navigationTitle("图库")
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            Task { await model.refresh() }
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
+                    ToolbarItem(placement: .topBarLeading) {
+                        if model.accessState == .authorized || model.accessState == .limited {
+                            Button(model.isSelecting ? "完成" : "选择") {
+                                withAnimation(.snappy(duration: 0.25)) {
+                                    model.toggleSelecting()
+                                }
+                            }
                         }
-                        .accessibilityLabel("刷新图库")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if model.isSelecting {
+                            Button(model.allSelected ? "取消全选" : "全选") {
+                                withAnimation(.snappy(duration: 0.25)) {
+                                    model.toggleSelectAll()
+                                }
+                            }
+                        } else {
+                            Button {
+                                Task { await model.refresh() }
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                            }
+                            .accessibilityLabel("刷新图库")
+                        }
                     }
                 }
         }
@@ -181,17 +204,42 @@ struct LibraryView: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(model.filteredAssets, id: \.localIdentifier) { asset in
+                    let isSelected = model.selectedIDs.contains(asset.localIdentifier)
                     Button {
-                        if asset.mediaType == .image {
+                        if model.isSelecting {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                model.toggleSelection(asset)
+                            }
+                            Haptics.selection()
+                        } else if asset.mediaType == .image {
                             editingAsset = SelectedAsset(asset: asset)
                         } else {
                             videoAsset = SelectedAsset(asset: asset)
                         }
                     } label: {
-                        AssetThumbnailView(asset: asset, manager: model.imageManager)
+                        ZStack(alignment: .topLeading) {
+                            AssetThumbnailView(asset: asset, manager: model.imageManager)
+                            if model.isSelecting {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 22, weight: .semibold))
+                                    .foregroundStyle(isSelected ? Color.yellow : Color.white)
+                                    .shadow(color: .black.opacity(0.55), radius: 3)
+                                    .padding(6)
+                            }
+                        }
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        Button {
+                            if !model.isSelecting {
+                                model.toggleSelecting()
+                            }
+                            if !model.selectedIDs.contains(asset.localIdentifier) {
+                                model.toggleSelection(asset)
+                            }
+                        } label: {
+                            Label("选择", systemImage: "checkmark.circle")
+                        }
                         Button {
                             infoAsset = SelectedAsset(asset: asset)
                         } label: {
@@ -214,6 +262,54 @@ struct LibraryView: View {
             .padding(.bottom, 12)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+
+    private var selectionBar: some View {
+        HStack(spacing: 8) {
+            Text(model.selectionCount == 0 ? "点按选择项目" : "已选 \(model.selectionCount) 项")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(.leading, 6)
+
+            Spacer(minLength: 4)
+
+            Button {
+                Task { await model.setFavorite(true, for: model.selectedAssets()) }
+            } label: {
+                Label("收藏", systemImage: "heart")
+            }
+            .disabled(model.selectionCount == 0)
+
+            Button {
+                Task { await model.setFavorite(false, for: model.selectedAssets()) }
+            } label: {
+                Label("取消收藏", systemImage: "heart.slash")
+            }
+            .disabled(model.selectionCount == 0)
+
+            Button(role: .destructive) {
+                pendingBatchDelete = true
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+            .disabled(model.selectionCount == 0)
+        }
+        .font(.footnote.weight(.semibold))
+        .buttonStyle(.glass)
+        .tint(.yellow)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+        .confirmationDialog("删除所选项目", isPresented: $pendingBatchDelete, titleVisibility: .visible) {
+            Button("删除 \(model.selectionCount) 项", role: .destructive) {
+                Task { await model.deleteSelected() }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将从系统相册中永久删除所选项目，无法撤销。")
+        }
     }
 
     private var limitedBanner: some View {

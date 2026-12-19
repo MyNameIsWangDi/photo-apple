@@ -99,7 +99,7 @@ struct EditRecipeTests {
     }
 
     @Test func toolMetadataIsComplete() {
-        #expect(EditTool.allCases.count == 10)
+        #expect(EditTool.allCases.count == 11)
         let neutralRecipe = EditRecipe()
         for tool in EditTool.allCases {
             #expect(!tool.title.isEmpty)
@@ -177,5 +177,29 @@ struct EditRecipeTests {
         #expect(CropAspect.square.ratio == 1)
         #expect(CropAspect.original.ratio == nil)
         #expect(CropAspect.wide16x9.ratio != nil)
+    }
+
+    // MARK: - Grain
+
+    @Test func grainContributesToIdentityAndExtent() {
+        var recipe = EditRecipe()
+        recipe.grain = 0.4
+        #expect(!recipe.isIdentity)
+
+        let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 48, height: 32))
+        let output = recipe.apply(to: input)
+        #expect(output.extent == input.extent)
+
+        recipe.set(99, for: .grain)
+        #expect(recipe.grain == 1.0)
+        recipe.set(-1, for: .grain)
+        #expect(recipe.grain == 0.0)
+        #expect(recipe.isIdentity)
+    }
+
+    @Test func filmPresetUsesGrain() {
+        #expect(EditPreset.film.recipe.grain > 0)
+        #expect(EditPreset.original.recipe.grain == 0)
+        #expect(EditPreset.clean.recipe.grain == 0)
     }
 }

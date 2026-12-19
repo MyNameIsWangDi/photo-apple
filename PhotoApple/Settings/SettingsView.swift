@@ -25,8 +25,10 @@ struct SettingsView: View {
                 Section("图库与编辑") {
                     LabeledContent("照片格式", value: "HEIF / ProRAW (DNG)")
                     LabeledContent("视频", value: "HEVC · 立体声 · 防抖")
-                    LabeledContent("编辑方式", value: "非破坏性调整栈")
+                    LabeledContent("编辑方式", value: "非破坏性调整栈（11 参数）")
                     LabeledContent("裁剪与旋转", value: "比例裁剪 · 旋转 · 镜像")
+                    LabeledContent("胶片质感", value: "单色颗粒 · 暗角")
+                    LabeledContent("相册管理", value: "多选 · 批量收藏 / 删除")
                     LabeledContent("智能工具", value: "直方图 · 自动增强")
                     LabeledContent("编辑复用", value: "拷贝 / 粘贴参数")
                     LabeledContent("照片信息", value: "EXIF · 视频参数")

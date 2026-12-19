@@ -15,6 +15,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
     case clarity
     case sharpness
     case vignette
+    case grain
 
     var id: String { rawValue }
 
@@ -30,6 +31,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .clarity: return "清晰度"
         case .sharpness: return "锐化"
         case .vignette: return "暗角"
+        case .grain: return "颗粒"
         }
     }
 
@@ -45,6 +47,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .clarity: return "wand.and.rays"
         case .sharpness: return "sparkles"
         case .vignette: return "camera.filters"
+        case .grain: return "aqi.medium"
         }
     }
 
@@ -60,6 +63,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .clarity: return 0.0...1.0
         case .sharpness: return 0.0...1.0
         case .vignette: return 0.0...1.0
+        case .grain: return 0.0...1.0
         }
     }
 
@@ -75,7 +79,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
             return "\(Int(value.rounded()))K"
         case .highlights, .shadows:
             return String(format: "%+.0f", value * 100)
-        case .clarity, .sharpness, .vignette:
+        case .clarity, .sharpness, .vignette, .grain:
             return "\(Int((value * 100).rounded()))"
         }
     }
@@ -128,6 +132,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var clarity: Double = 0         // 0...1
     var sharpness: Double = 0       // 0...1
     var vignette: Double = 0        // 0...1
+    var grain: Double = 0           // 0...1
     var cropAspect: CropAspect = .original
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
@@ -148,6 +153,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && clarity == 0
             && sharpness == 0
             && vignette == 0
+            && grain == 0
             && !hasCropOrRotation
     }
 
@@ -163,6 +169,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .clarity: return clarity
         case .sharpness: return sharpness
         case .vignette: return vignette
+        case .grain: return grain
         }
     }
 
@@ -179,6 +186,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .clarity: clarity = clamped
         case .sharpness: sharpness = clamped
         case .vignette: vignette = clamped
+        case .grain: grain = clamped
         }
     }
 
@@ -194,6 +202,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .clarity: return 0
         case .sharpness: return 0
         case .vignette: return 0
+        case .grain: return 0
         }
     }
 
@@ -277,6 +286,26 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             filter.radius = 1.5
             if let output = filter.outputImage {
                 image = output
+            }
+        }
+
+        // 颗粒：以中性灰为中心的单色噪声叠加，强度由噪声对比度控制
+        if grain > 0 {
+            let extent = input.extent
+            if let noise = CIFilter.randomGenerator().outputImage?.cropped(to: extent) {
+                let mono = CIFilter.colorControls()
+                mono.inputImage = noise
+                mono.saturation = 0
+                mono.contrast = Float(0.25 + grain * 1.1)
+                mono.brightness = 0
+                if let grainLayer = mono.outputImage {
+                    let overlay = CIFilter.overlayBlendMode()
+                    overlay.inputImage = grainLayer
+                    overlay.backgroundImage = image
+                    if let output = overlay.outputImage {
+                        image = output
+                    }
+                }
             }
         }
 
