@@ -55,7 +55,12 @@ struct LibraryView: View {
                 }
         }
         .preferredColorScheme(.dark)
-        .task { await model.refresh() }
+        .task {
+            await model.refresh()
+            #if DEBUG
+            openEditorForScreenshotIfNeeded()
+            #endif
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refresh() }
         }
@@ -100,6 +105,16 @@ struct LibraryView: View {
             Text(model.errorMessage ?? "")
         }
     }
+
+    #if DEBUG
+    /// CI 截图场景：自动打开第一张照片的编辑页。
+    private func openEditorForScreenshotIfNeeded() {
+        guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_EDITOR"] == "1",
+              editingAsset == nil,
+              let asset = model.filteredAssets.first(where: { $0.mediaType == .image }) else { return }
+        editingAsset = SelectedAsset(asset: asset)
+    }
+    #endif
 
     private var deleteButtonTitle: String {
         pendingDelete?.asset.mediaType == .video ? "删除视频" : "删除照片"

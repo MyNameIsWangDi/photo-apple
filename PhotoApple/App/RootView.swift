@@ -9,6 +9,20 @@ nonisolated enum AppTab: Hashable {
 struct RootView: View {
     @State private var selection: AppTab = .camera
 
+    init() {
+        #if DEBUG
+        // CI 截图场景：通过环境变量指定启动时所在 Tab
+        switch ProcessInfo.processInfo.environment["PHOTOAPPLE_INITIAL_TAB"] ?? "" {
+        case "library":
+            _selection = State(initialValue: .library)
+        case "settings":
+            _selection = State(initialValue: .settings)
+        default:
+            _selection = State(initialValue: .camera)
+        }
+        #endif
+    }
+
     var body: some View {
         TabView(selection: $selection) {
             Tab("相机", systemImage: "camera.aperture", value: AppTab.camera) {

@@ -51,7 +51,15 @@ struct PhotoEditorView: View {
         }
         .animation(.snappy(duration: 0.25), value: model.statusMessage)
         .preferredColorScheme(.dark)
-        .task { await model.load() }
+        .task {
+            await model.load()
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_CROP"] == "1" {
+                try? await Task.sleep(for: .seconds(1))
+                showCropSheet = true
+            }
+            #endif
+        }
         .task(id: model.statusMessage) {
             guard model.statusMessage != nil else { return }
             try? await Task.sleep(for: .seconds(1.8))

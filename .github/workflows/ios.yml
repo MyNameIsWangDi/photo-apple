@@ -121,6 +121,75 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             -quiet
 
+      - name: Capture simulator screenshots
+        if: success()
+        run: |
+          set -euo pipefail
+          BUNDLE_ID="com.mynameiswangdi.photoapple"
+          APP_PATH="build/Build/Products/Debug-iphonesimulator/PhotoApple.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::warning::Built app not found at $APP_PATH"
+            exit 0
+          fi
+
+          UDID=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; devs=[x['udid'] for k,v in d.items() for x in v if x.get('state')=='Booted']; print(devs[0] if devs else '')")
+          if [ -z "$UDID" ]; then
+            UDID="${SIMULATOR_UDID:-}"
+          fi
+          if [ -z "$UDID" ]; then
+            echo "::warning::No booted simulator available for screenshots"
+            exit 0
+          fi
+          echo "Screenshot simulator: $UDID"
+
+          xcrun simctl bootstatus "$UDID" -b || true
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          xcrun simctl install "$UDID" "$APP_PATH"
+          xcrun simctl privacy "$UDID" grant all "$BUNDLE_ID" || true
+          xcrun simctl privacy "$UDID" grant photos "$BUNDLE_ID" || true
+          xcrun simctl privacy "$UDID" grant camera "$BUNDLE_ID" || true
+          xcrun simctl privacy "$UDID" grant microphone "$BUNDLE_ID" || true
+
+          MEDIA_FILES=("PhotoApple/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
+          while IFS= read -r f; do
+            if [ -n "$f" ]; then MEDIA_FILES+=("$f"); fi
+          done < <(find "/System/Library/Desktop Pictures" -maxdepth 2 -name "*.heic" 2>/dev/null | head -2 || true)
+          xcrun simctl addmedia "$UDID" "${MEDIA_FILES[@]}" || true
+
+          mkdir -p screenshots
+          shoot() {
+            local name="$1"
+            sleep "${2:-3}"
+            xcrun simctl io "$UDID" screenshot "screenshots/${name}.png" >/dev/null 2>&1 || echo "::warning::screenshot ${name} failed"
+          }
+
+          env SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=camera xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 01-camera 4
+
+          env SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 02-library 5
+
+          env SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 03-editor 7
+
+          env SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_CROP=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 04-crop 9
+
+          env SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=settings xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 05-settings 4
+
+          xcrun simctl status_bar "$UDID" clear || true
+          ls -la screenshots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screenshots
+          path: screenshots
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

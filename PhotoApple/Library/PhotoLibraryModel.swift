@@ -123,6 +123,7 @@ final class PhotoLibraryModel {
         let currentYear = calendar.component(.year, from: now)
         let formatter = DateFormatter()
         formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = year == currentYear ? "M月d日 EEEE" : "yyyy年M月d日"
         return formatter.string(from: day)
