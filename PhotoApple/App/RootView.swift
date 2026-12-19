@@ -1,5 +1,15 @@
 import SwiftUI
 
+#if DEBUG
+/// CI 截图模式：由工作流通过 PHOTOAPPLE_SCREENSHOT_MODE=1 开启。
+/// 该模式下不启动 AVCaptureSession，避免模拟器弹出系统相机权限弹窗遮挡截图。
+nonisolated enum DebugScreenshotMode {
+    static var isActive: Bool {
+        ProcessInfo.processInfo.environment["PHOTOAPPLE_SCREENSHOT_MODE"] == "1"
+    }
+}
+#endif
+
 nonisolated enum AppTab: Hashable {
     case camera
     case library
@@ -26,7 +36,7 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $selection) {
             Tab("相机", systemImage: "camera.aperture", value: AppTab.camera) {
-                CameraView(onOpenLibrary: { selection = .library })
+                CameraView(isActive: selection == .camera, onOpenLibrary: { selection = .library })
             }
 
             Tab("图库", systemImage: "photo.on.rectangle.angled", value: AppTab.library) {

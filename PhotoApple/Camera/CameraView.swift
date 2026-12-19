@@ -11,6 +11,7 @@ nonisolated enum ProControl: String, Identifiable {
 }
 
 struct CameraView: View {
+    var isActive: Bool = true
     var onOpenLibrary: () -> Void = {}
 
     @State private var model = CameraModel()
@@ -53,7 +54,21 @@ struct CameraView: View {
         .animation(.snappy(duration: 0.2), value: model.countdown)
         .animation(.snappy(duration: 0.15), value: isPinching)
         .preferredColorScheme(.dark)
-        .task {
+        .task(id: isActive) {
+            guard isActive else {
+                // TabView 会保留非当前 Tab 的视图；切走时释放相机并停止水平仪
+                model.stop()
+                level.stop()
+                focusHideTask?.cancel()
+                return
+            }
+            #if DEBUG
+            if DebugScreenshotMode.isActive {
+                // 截图模式下不触碰相机权限，直接使用占位取景背景保证画面干净
+                model.isCameraAvailable = false
+                return
+            }
+            #endif
             await model.start()
             if showLevel { level.start() }
         }

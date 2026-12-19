@@ -58,7 +58,7 @@ struct LibraryView: View {
         .task {
             await model.refresh()
             #if DEBUG
-            openEditorForScreenshotIfNeeded()
+            await openEditorForScreenshotIfNeeded()
             #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -108,11 +108,18 @@ struct LibraryView: View {
 
     #if DEBUG
     /// CI 截图场景：自动打开第一张照片的编辑页。
-    private func openEditorForScreenshotIfNeeded() {
-        guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_EDITOR"] == "1",
-              editingAsset == nil,
-              let asset = model.filteredAssets.first(where: { $0.mediaType == .image }) else { return }
-        editingAsset = SelectedAsset(asset: asset)
+    @MainActor
+    private func openEditorForScreenshotIfNeeded() async {
+        guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_EDITOR"] == "1" else { return }
+        // 图库首次刷新、相册授权与缩略图加载存在异步延迟，轮询等待第一张图片出现
+        for _ in 0..<25 {
+            if editingAsset != nil { return }
+            if let asset = model.filteredAssets.first(where: { $0.mediaType == .image }) {
+                editingAsset = SelectedAsset(asset: asset)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
     }
     #endif
 
