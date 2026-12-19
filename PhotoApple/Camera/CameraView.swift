@@ -63,8 +63,9 @@ struct CameraView: View {
                 return
             }
             #if DEBUG
-            if DebugScreenshotMode.isActive {
-                // 截图模式下不触碰相机权限，直接使用占位取景背景保证画面干净
+            if DebugScreenshotMode.isActive || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                // 截图模式 / 单元测试宿主进程不触碰相机权限：
+                // 否则模拟器会留下系统权限弹窗，遮挡后续所有页面截图
                 model.isCameraAvailable = false
                 return
             }
