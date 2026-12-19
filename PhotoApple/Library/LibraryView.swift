@@ -8,6 +8,7 @@ nonisolated struct SelectedAsset: Identifiable {
 }
 
 struct LibraryView: View {
+    var isActive: Bool = true
     @State private var model = PhotoLibraryModel()
     @State private var editingAsset: SelectedAsset?
     @State private var videoAsset: SelectedAsset?
@@ -55,13 +56,16 @@ struct LibraryView: View {
                 }
         }
         .preferredColorScheme(.dark)
-        .task {
+        .task(id: isActive) {
+            // TabView 会预先实例化所有 Tab；仅在切到图库时才访问相册，避免启动即弹权限框
+            guard isActive else { return }
             await model.refresh()
             #if DEBUG
             await openEditorForScreenshotIfNeeded()
             #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            guard isActive else { return }
             Task { await model.refresh() }
         }
         .onChange(of: editingAsset?.id) { _, newValue in
