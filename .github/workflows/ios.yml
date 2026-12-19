@@ -143,10 +143,8 @@ jobs:
           echo "Screenshot simulator: $UDID"
 
           xcrun simctl bootstatus "$UDID" -b || true
-          xcrun simctl install "$UDID" "$APP_PATH"
-          xcrun simctl privacy "$UDID" grant all "$BUNDLE_ID" >/dev/null 2>&1 || true
-          xcrun simctl privacy "$UDID" grant photos "$BUNDLE_ID" || true
-          xcrun simctl privacy "$UDID" grant microphone "$BUNDLE_ID" >/dev/null 2>&1 || true
+          xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          xcrun simctl uninstall "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 
           TCC_DB="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/TCC/TCC.db"
           echo "TCC db exists: $(test -f "$TCC_DB" && echo yes || echo no)"
@@ -155,7 +153,8 @@ jobs:
           xcrun simctl shutdown "$UDID" || true
           sleep 3
 
-          # simctl privacy grant photos is unreliable on recent runtimes; write TCC rows directly
+          # simctl privacy grant photos is unreliable on iOS 26; pre-approve full photo access
+          # directly in TCC before installing the app and rebooting (avoids cached permission state)
           python3 - "$TCC_DB" "$BUNDLE_ID" <<'PY'
           import sqlite3, sys, time
           db, bundle = sys.argv[1], sys.argv[2]
@@ -163,20 +162,17 @@ jobs:
               con = sqlite3.connect(db)
               cur = con.cursor()
               cols = [r[1] for r in cur.execute("PRAGMA table_info(access)").fetchall()]
-              print("tcc columns:", cols)
               print("tcc rows before:", cur.execute("select service,client,auth_value,auth_reason,flags from access where client=?", (bundle,)).fetchall())
-              def upsert(service):
-                  keys = ["service", "client", "client_type", "auth_value", "auth_reason", "auth_version", "flags"]
-                  vals = [service, bundle, 0, 2, 4, 1, 0]
-                  if "last_modified" in cols:
-                      keys.append("last_modified"); vals.append(int(time.time()))
-                  if "indirect_object_identifier" in cols:
-                      keys.append("indirect_object_identifier"); vals.append("UNUSED")
-                  if "indirect_object_identifier_type" in cols:
-                      keys.append("indirect_object_identifier_type"); vals.append(0)
-                  cur.execute("INSERT OR REPLACE INTO access (%s) VALUES (%s)" % (",".join(keys), ",".join(["?"] * len(vals))), vals)
-              for service in ("kTCCServicePhotos", "kTCCServicePhotosAdd"):
-                  upsert(service)
+              cur.execute("DELETE FROM access WHERE client=?", (bundle,))
+              keys = ["service", "client", "client_type", "auth_value", "auth_reason", "auth_version", "flags"]
+              vals = ["kTCCServicePhotos", bundle, 0, 2, 4, 1, 0]
+              if "last_modified" in cols:
+                  keys.append("last_modified"); vals.append(int(time.time()))
+              if "indirect_object_identifier" in cols:
+                  keys.append("indirect_object_identifier"); vals.append("UNUSED")
+              if "indirect_object_identifier_type" in cols:
+                  keys.append("indirect_object_identifier_type"); vals.append(0)
+              cur.execute("INSERT OR REPLACE INTO access (%s) VALUES (%s)" % (",".join(keys), ",".join(["?"] * len(vals))), vals)
               con.commit()
               print("tcc rows after:", cur.execute("select service,client,auth_value,auth_reason,flags from access where client=?", (bundle,)).fetchall())
               con.close()
@@ -187,6 +183,7 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b || true
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          xcrun simctl install "$UDID" "$APP_PATH"
 
           MEDIA_FILES=("PhotoApple/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
           while IFS= read -r f; do
