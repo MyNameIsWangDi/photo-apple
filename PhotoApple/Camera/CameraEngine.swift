@@ -251,7 +251,8 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
 
     // MARK: - Photo
 
-    func capturePhoto(flash: AVCaptureDevice.FlashMode, proRAW: Bool) {
+    /// - Parameter preferHEIF: 为 true 且设备支持时，优先以 HEIF（HEVC）格式输出照片。
+    func capturePhoto(flash: AVCaptureDevice.FlashMode, proRAW: Bool, preferHEIF: Bool) {
         sessionQueue.async { [weak self] in
             guard let self, self.session.isRunning else { return }
 
@@ -263,7 +264,8 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
                    AVCapturePhotoOutput.isAppleProRAWPixelFormat($0)
                }) {
                 settings = AVCapturePhotoSettings(rawPixelFormatType: rawFormat)
-            } else if self.photoOutput.availablePhotoFileTypes.contains(.heic),
+            } else if preferHEIF,
+                      self.photoOutput.availablePhotoFileTypes.contains(.heic),
                       self.photoOutput.availablePhotoCodecTypes.contains(.hevc) {
                 // 优先 HEIF（HEVC 编码）：同画质下体积更小
                 settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])

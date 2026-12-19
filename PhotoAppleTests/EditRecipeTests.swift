@@ -118,4 +118,64 @@ struct EditRecipeTests {
         recipe.set(-5, for: .clarity)
         #expect(recipe.clarity == 0.0)
     }
+
+    // MARK: - Crop, rotation & flip
+
+    @Test func cropAspectProducesExpectedDimensions() {
+        let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 120, height: 80))
+        var recipe = EditRecipe()
+        recipe.cropAspect = .square
+        let square = recipe.apply(to: input)
+        #expect(square.extent.width == 80)
+        #expect(square.extent.height == 80)
+
+        recipe.cropAspect = .portrait4x5
+        let portrait = recipe.apply(to: input)
+        #expect(portrait.extent.height == 80)
+        #expect(portrait.extent.width == 64)
+    }
+
+    @Test func rotationSwapsDimensionsAndCycles() {
+        let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 48))
+        var recipe = EditRecipe()
+        recipe.rotateQuarterTurns = 1
+        let rotated = recipe.apply(to: input)
+        #expect(rotated.extent.width == 48)
+        #expect(rotated.extent.height == 64)
+
+        recipe.rotateQuarterTurns = 2
+        let half = recipe.apply(to: input)
+        #expect(half.extent.width == 64)
+        #expect(half.extent.height == 48)
+
+        recipe.rotateQuarterTurns = 4
+        #expect(!recipe.hasCropOrRotation)
+        #expect(recipe.isIdentity)
+    }
+
+    @Test func flipAffectsIdentityAndCodable() throws {
+        var recipe = EditRecipe()
+        recipe.flipHorizontal = true
+        #expect(!recipe.isIdentity)
+        #expect(recipe.hasCropOrRotation)
+
+        let data = try JSONEncoder().encode(recipe)
+        let decoded = try JSONDecoder().decode(EditRecipe.self, from: data)
+        #expect(decoded == recipe)
+
+        let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 40, height: 30))
+        let output = recipe.apply(to: input)
+        #expect(output.extent.width == 40)
+        #expect(output.extent.height == 30)
+    }
+
+    @Test func orientationMetadataIsComplete() {
+        #expect(CropAspect.allCases.count == 6)
+        for aspect in CropAspect.allCases {
+            #expect(!aspect.title.isEmpty)
+        }
+        #expect(CropAspect.square.ratio == 1)
+        #expect(CropAspect.original.ratio == nil)
+        #expect(CropAspect.wide16x9.ratio != nil)
+    }
 }

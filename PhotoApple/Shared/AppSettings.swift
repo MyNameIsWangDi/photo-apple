@@ -5,4 +5,6 @@ nonisolated enum SettingsKey {
     static let showGrid = "camera.showGrid"
     static let showLevel = "camera.showLevel"
     static let defaultProRAW = "camera.defaultProRAW"
+    static let hapticsEnabled = "camera.hapticsEnabled"
+    static let preferHEIF = "camera.preferHEIF"
 }

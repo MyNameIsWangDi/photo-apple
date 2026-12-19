@@ -179,20 +179,24 @@ final class CameraModel {
 
     func cycleFlash() {
         flashMode = flashMode.next
+        Haptics.selection()
     }
 
     func toggleProRAW() {
         guard supportsProRAW else { return }
         isProRAWEnabled.toggle()
+        Haptics.selection()
     }
 
     func switchCamera() {
         engine.switchCamera()
+        Haptics.selection()
     }
 
     func cycleTimer() {
         guard mode != .video, countdown == 0 else { return }
         timer = timer.next
+        Haptics.selection()
     }
 
     func cancelCountdown() {
@@ -206,6 +210,7 @@ final class CameraModel {
         let clamped = min(max(factor, minZoomFactor), maxZoomFactor)
         zoomFactor = clamped
         engine.setZoom(clamped, animated: true)
+        Haptics.selection()
     }
 
     /// 捏合手势：连续变焦，立即生效。
@@ -230,8 +235,10 @@ final class CameraModel {
         switch mode {
         case .video:
             if isRecording {
+                Haptics.impact(.medium)
                 engine.stopRecording()
             } else {
+                Haptics.impact(.medium)
                 Task { [weak self] in
                     _ = await AVCaptureDevice.requestAccess(for: .audio)
                     self?.engine.startRecording()
@@ -246,6 +253,7 @@ final class CameraModel {
             if timer == .off {
                 capturePhotoNow()
             } else {
+                Haptics.impact(.light)
                 startCountdown()
             }
         }
@@ -254,7 +262,13 @@ final class CameraModel {
     private func capturePhotoNow() {
         guard !isCapturing else { return }
         isCapturing = true
-        engine.capturePhoto(flash: flashMode.avMode, proRAW: isProRAWEnabled && supportsProRAW)
+        Haptics.impact(.medium)
+        let preferHEIF = UserDefaults.standard.object(forKey: SettingsKey.preferHEIF) as? Bool ?? true
+        engine.capturePhoto(
+            flash: flashMode.avMode,
+            proRAW: isProRAWEnabled && supportsProRAW,
+            preferHEIF: preferHEIF
+        )
     }
 
     private func startCountdown() {
@@ -268,6 +282,9 @@ final class CameraModel {
                 guard let self else { return }
                 remaining -= 1
                 self.countdown = remaining
+                if remaining > 0 {
+                    Haptics.impact(.light, intensity: 0.6)
+                }
             }
             guard let self, !Task.isCancelled else { return }
             self.countdownTask = nil
@@ -480,6 +497,7 @@ final class CameraModel {
                 isRecording = false
                 recordingTicker?.cancel()
             }
+            Haptics.notify(.error)
             errorMessage = message
 
         case .recordingStarted:

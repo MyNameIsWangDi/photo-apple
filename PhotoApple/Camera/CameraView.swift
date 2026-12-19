@@ -20,6 +20,7 @@ struct CameraView: View {
     @State private var focusIndicator: FocusIndicator?
     @State private var focusHideTask: Task<Void, Never>?
     @State private var pinchStartZoom: CGFloat?
+    @State private var isPinching = false
     @Namespace private var glassNamespace
     @AppStorage(SettingsKey.showGrid) private var showGrid = false
     @AppStorage(SettingsKey.showLevel) private var showLevel = false
@@ -50,6 +51,7 @@ struct CameraView: View {
             }
         }
         .animation(.snappy(duration: 0.2), value: model.countdown)
+        .animation(.snappy(duration: 0.15), value: isPinching)
         .preferredColorScheme(.dark)
         .task {
             await model.start()
@@ -69,6 +71,7 @@ struct CameraView: View {
             if newMode == .video {
                 model.cancelCountdown()
             }
+            Haptics.selection()
         }
         .onChange(of: model.isFrontCamera) { _, _ in
             activeProControl = nil
@@ -150,12 +153,15 @@ struct CameraView: View {
                             .onChanged { value in
                                 if pinchStartZoom == nil {
                                     pinchStartZoom = model.zoomFactor
+                                    isPinching = true
                                 }
                                 let start = pinchStartZoom ?? model.zoomFactor
                                 model.setZoomContinuous(start * value.magnification)
                             }
                             .onEnded { _ in
                                 pinchStartZoom = nil
+                                isPinching = false
+                                Haptics.selection()
                             }
                     )
 
@@ -175,6 +181,7 @@ struct CameraView: View {
         guard let layer = previewStore.layer else { return }
         let devicePoint = layer.captureDevicePointConverted(fromLayerPoint: location)
         model.focus(at: devicePoint)
+        Haptics.impact(.light, intensity: 0.7)
 
         let newIndicator = FocusIndicator(location: location)
         focusHideTask?.cancel()
@@ -206,6 +213,18 @@ struct CameraView: View {
     private var overlays: some View {
         VStack(spacing: 0) {
             topBar
+            if isPinching {
+                Text(model.zoomLabel(model.zoomFactor))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.yellow)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.top, 56)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .allowsHitTesting(false)
+            }
             Spacer(minLength: 0)
 
             if model.mode == .pro, model.isCameraAvailable {

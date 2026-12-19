@@ -2,7 +2,7 @@
 
 面向 iPhone 的专业级拍照、录像、相册与修图应用：iOS 26 原生（Swift 6 + SwiftUI），采用 Liquid Glass 设计语言，所有照片与编辑数据只在设备端处理。
 
-> 当前阶段：**V1.2 专业版**（专业相机 + 图库管理 + 修图工作流 + 设置）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
+> 当前阶段：**V1.3 专业版**（专业相机 + 图库管理 + 修图工作流 + 设置）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
 
 ## 功能一览
 
@@ -16,12 +16,15 @@
 - 定时拍摄：关闭 / 3 秒 / 10 秒，倒计时期间可再次点击快门取消。
 - 专业模式：实时 ISO / 快门 / EV / 白平衡读数；手动曝光（ISO、快门 13 档 1/8000s–1/2s）、手动白平衡（2500–9000K）、手动对焦（滑轨）；一键恢复 AUTO / AF；自动模式下滑块调节曝光补偿 EV（-2…+2）。
 - 辅助：三分构图网格、重力感应水平仪（倾斜校正，接近水平时高亮提示）；设置中开关。
+- 触感反馈：快门、录像开始/停止、变焦与模式切换、倒计时逐秒、对焦、操作失败均有触感提示，可在设置中关闭。
+- 抓拍显示：捏合变焦时顶部浮现当前倍率胶囊（如 `2.4×`）；拍照格式可在设置中切换优先 HEIF 或 JPEG。
 
 ### 图库（PhotoKit）
 
 - 权限管理：自动申请读写真权限，支持「有限访问」横幅与系统管理面板入口，拒绝后提供跳转系统设置。
 - 网格浏览：全部 / 照片 / 视频 / 收藏 四个分类筛选；视频显示时长角标，收藏显示心形角标；回到前台自动刷新。
-- 快捷管理：长按缩略图可快速收藏 / 取消收藏 / 删除（删除前有二次确认），操作后列表即时刷新。
+- 快捷管理：长按缩略图可查看信息 / 切换收藏 / 删除（删除前有二次确认），操作后列表即时刷新。
+- 照片信息：读取系统相册资源与 EXIF，显示尺寸、文件大小、格式、相机与镜头、焦距（含 35mm 等效）、光圈、快门、ISO、曝光补偿、拍摄/修改时间、位置等；视频显示时长、画面尺寸、帧率与文件大小。
 - 视频播放：AVKit 播放，显示时长与分辨率，支持收藏切换。
 - 点开照片直接进入修图。
 
@@ -30,6 +33,7 @@
 - 10 项可调参数：曝光、对比度、饱和度、自然饱和度、色温、高光、阴影、清晰度、锐化、暗角，实时预览；亮度直方图随调整实时更新。
 - 7 个内置预设：原片、通透、胶片、黑白、冷调、暖阳、浓郁；预设后仍可继续微调，滑动即脱离预设状态。
 - 自动增强：按原图平均亮度自动计算曝光补偿并优化对比、鲜艳度、清晰度与阴影/高光；可撤销、可继续微调。
+- 裁剪与旋转：原始 / 1:1 / 4:5 / 3:4 / 4:3 / 16:9 居中比例裁剪；顺时针 90° 旋转、水平镜像、一键还原；实时预览，可与调色叠加并一起撤销，风格预设不会清除裁剪与旋转。
 - 工作流：拷贝 / 粘贴编辑参数（JSON 经系统剪贴板，可跨照片复用；粘贴后若与预设一致会自动高亮）。
 - 撤销 / 重做（上限 60 步，一次连续拖动只记一步）；重置当前参数 / 重置全部。
 - 按住画面对比原图；收藏；「保存副本」按全尺寸重新渲染后写入系统相册，原图保持不变；保存后图库自动刷新。
@@ -48,10 +52,10 @@
 PhotoApple/
   App/           入口与根 TabView
   Camera/        CameraEngine（AVCaptureSession 封装）/ CameraModel / CameraView / 预览层
-  Library/       PhotoLibraryModel（PhotoKit）/ LibraryView / 缩略图 / VideoPlayerView
+  Library/       PhotoLibraryModel（PhotoKit）/ LibraryView / 缩略图 / VideoPlayerView / AssetInfoView（EXIF 与视频信息）
   Editor/        EditRecipe（调整栈 + Core Image）/ EditPreset / ImageStatistics（直方图与自动增强）/ PhotoEditorModel / PhotoEditorView
   Settings/      设置与关于
-  Shared/        GlassIconButton、LevelModel（水平仪）、AppSettings、ImageHelpers
+  Shared/        GlassIconButton、LevelModel（水平仪）、AppSettings、ImageHelpers、Haptics（触感反馈）
   Resources/     Assets.xcassets（占位图标与强调色）
 PhotoAppleTests/ 单元测试（Swift Testing）：EditRecipe / EditPreset / 图像统计与自动增强 / 相机参数、定时与读数
 project.yml      XcodeGen 工程描述（唯一真源）

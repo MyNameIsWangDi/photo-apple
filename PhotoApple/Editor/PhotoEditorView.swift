@@ -5,6 +5,7 @@ struct PhotoEditorView: View {
     let asset: PHAsset
 
     @State private var model: PhotoEditorModel
+    @State private var showCropSheet = false
     @Environment(\.dismiss) private var dismiss
 
     init(asset: PHAsset) {
@@ -61,6 +62,9 @@ struct PhotoEditorView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? model.savedMessage ?? "")
+        }
+        .sheet(isPresented: $showCropSheet) {
+            CropRotateSheet(model: model)
         }
     }
 
@@ -316,12 +320,39 @@ struct PhotoEditorView: View {
     private var toolRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                cropButton
+
                 ForEach(EditTool.allCases) { tool in
                     toolButton(tool)
                 }
             }
             .padding(.vertical, 2)
         }
+    }
+
+    private var cropButton: some View {
+        let isActive = model.recipe.hasCropOrRotation
+        return Button {
+            showCropSheet = true
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "crop.rotate")
+                    .font(.system(size: 16, weight: .semibold))
+                Text("裁剪")
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(isActive ? Color.black : Color.white)
+            .frame(width: 56, height: 52)
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .glassEffect(
+            isActive
+                ? .regular.tint(.yellow).interactive()
+                : .regular.interactive(),
+            in: .rect(cornerRadius: 16)
+        )
+        .accessibilityLabel("裁剪与旋转")
     }
 
     private func toolButton(_ tool: EditTool) -> some View {
@@ -432,5 +463,141 @@ struct HistogramView: View {
         .padding(.vertical, 4)
         .background(.black.opacity(0.28), in: .rect(cornerRadius: 10))
         .accessibilityLabel("亮度直方图")
+    }
+}
+
+// MARK: - Crop & rotate sheet
+
+struct CropRotateSheet: View {
+    let model: PhotoEditorModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("裁剪与旋转")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Spacer()
+                Button("完成") { dismiss() }
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.glassProminent)
+                    .tint(.yellow)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+
+            Group {
+                if let image = model.previewImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(.rect(cornerRadius: 12))
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 16)
+
+            VStack(spacing: 14) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(CropAspect.allCases) { aspect in
+                            aspectChip(aspect)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                HStack(spacing: 10) {
+                    actionButton(title: "旋转 90°", symbol: "rotate.right") {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            model.rotateClockwise()
+                        }
+                        Haptics.impact(.light)
+                    }
+                    actionButton(
+                        title: "水平翻转",
+                        symbol: "arrow.left.and.right",
+                        isActive: model.recipe.flipHorizontal
+                    ) {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            model.toggleFlipHorizontal()
+                        }
+                        Haptics.impact(.light)
+                    }
+                    actionButton(title: "还原", symbol: "arrow.counterclockwise") {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            model.resetCropAndRotation()
+                        }
+                        Haptics.impact(.light)
+                    }
+                    .opacity(model.recipe.hasCropOrRotation ? 1 : 0.4)
+                    .disabled(!model.recipe.hasCropOrRotation)
+                }
+            }
+            .padding(14)
+            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .tint(.yellow)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func aspectChip(_ aspect: CropAspect) -> some View {
+        let isSelected = model.recipe.cropAspect == aspect
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                model.setCropAspect(aspect)
+            }
+            Haptics.selection()
+        } label: {
+            Text(aspect.title)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(isSelected ? Color.black : Color.white)
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(
+            isSelected
+                ? .regular.tint(.yellow).interactive()
+                : .regular.interactive(),
+            in: .capsule
+        )
+    }
+
+    private func actionButton(
+        title: String,
+        symbol: String,
+        isActive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .foregroundStyle(isActive ? Color.black : Color.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 60)
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .glassEffect(
+            isActive
+                ? .regular.tint(.yellow).interactive()
+                : .regular.interactive(),
+            in: .rect(cornerRadius: 16)
+        )
     }
 }

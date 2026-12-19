@@ -12,6 +12,7 @@ struct LibraryView: View {
     @State private var editingAsset: SelectedAsset?
     @State private var videoAsset: SelectedAsset?
     @State private var pendingDelete: SelectedAsset?
+    @State private var infoAsset: SelectedAsset?
 
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 2)]
 
@@ -50,6 +51,9 @@ struct LibraryView: View {
         }
         .fullScreenCover(item: $videoAsset) { selection in
             VideoPlayerView(asset: selection.asset)
+        }
+        .sheet(item: $infoAsset) { selection in
+            AssetInfoView(asset: selection.asset)
         }
         .confirmationDialog(
             "删除",
@@ -188,6 +192,11 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
+                        Button {
+                            infoAsset = SelectedAsset(asset: asset)
+                        } label: {
+                            Label("查看信息", systemImage: "info.circle")
+                        }
                         Button {
                             Task { await model.toggleFavorite(for: asset) }
                         } label: {

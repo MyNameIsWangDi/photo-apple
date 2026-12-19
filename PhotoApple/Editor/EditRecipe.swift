@@ -1,6 +1,7 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
+import ImageIO
 
 /// 可调参数列表，同时负责每个参数的取值范围、默认值与显示格式。
 nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
@@ -80,6 +81,41 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// 裁剪比例预设（以画面中心为基准裁剪）。
+nonisolated enum CropAspect: String, CaseIterable, Identifiable, Codable, Sendable {
+    case original
+    case square
+    case portrait4x5
+    case portrait3x4
+    case landscape4x3
+    case wide16x9
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .original: return "原始"
+        case .square: return "1:1"
+        case .portrait4x5: return "4:5"
+        case .portrait3x4: return "3:4"
+        case .landscape4x3: return "4:3"
+        case .wide16x9: return "16:9"
+        }
+    }
+
+    /// 宽 / 高；nil 表示保持当前比例。
+    var ratio: CGFloat? {
+        switch self {
+        case .original: return nil
+        case .square: return 1
+        case .portrait4x5: return 4.0 / 5.0
+        case .portrait3x4: return 3.0 / 4.0
+        case .landscape4x3: return 4.0 / 3.0
+        case .wide16x9: return 16.0 / 9.0
+        }
+    }
+}
+
 /// 非破坏性编辑配方：只保存参数，原图始终保留。
 nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var exposure: Double = 0        // EV, -2...2
@@ -92,6 +128,14 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var clarity: Double = 0         // 0...1
     var sharpness: Double = 0       // 0...1
     var vignette: Double = 0        // 0...1
+    var cropAspect: CropAspect = .original
+    var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
+    var flipHorizontal: Bool = false
+
+    /// 是否进行了裁剪、旋转或镜像。
+    var hasCropOrRotation: Bool {
+        cropAspect != .original || rotateQuarterTurns % 4 != 0 || flipHorizontal
+    }
 
     var isIdentity: Bool {
         exposure == 0
@@ -104,6 +148,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && clarity == 0
             && sharpness == 0
             && vignette == 0
+            && !hasCropOrRotation
     }
 
     func value(for tool: EditTool) -> Double {
@@ -235,6 +280,44 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             }
         }
 
-        return image.cropped(to: input.extent)
+        image = image.cropped(to: input.extent)
+
+        // 水平镜像
+        if flipHorizontal {
+            image = image.oriented(.upMirrored)
+        }
+
+        // 顺时针旋转 90° 的倍数
+        switch ((rotateQuarterTurns % 4) + 4) % 4 {
+        case 1:
+            image = image.oriented(.right)
+        case 2:
+            image = image.oriented(.down)
+        case 3:
+            image = image.oriented(.left)
+        default:
+            break
+        }
+
+        // 按比例中心裁剪
+        if let ratio = cropAspect.ratio {
+            let extent = image.extent
+            guard extent.width > 0, extent.height > 0 else { return image }
+            var cropWidth = extent.width
+            var cropHeight = extent.height
+            if extent.width / extent.height > ratio {
+                cropWidth = extent.height * ratio
+            } else {
+                cropHeight = extent.width / ratio
+            }
+            cropWidth = max(1, floor(cropWidth))
+            cropHeight = max(1, floor(cropHeight))
+            let originX = (extent.minX + (extent.width - cropWidth) / 2).rounded(.down)
+            let originY = (extent.minY + (extent.height - cropHeight) / 2).rounded(.down)
+            let cropRect = CGRect(x: originX, y: originY, width: cropWidth, height: cropHeight)
+            image = image.cropped(to: cropRect)
+        }
+
+        return image
     }
 }

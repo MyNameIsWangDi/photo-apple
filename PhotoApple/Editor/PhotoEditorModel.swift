@@ -100,7 +100,44 @@ final class PhotoEditorModel {
     }
 
     func selectPreset(_ preset: EditPreset) {
-        applyRecipe(preset.recipe, preset: preset)
+        var target = preset.recipe
+        // 风格预设只影响色彩与影调，保留当前的裁剪、旋转与镜像；"原片"才完全重置。
+        if preset != .original {
+            target.cropAspect = recipe.cropAspect
+            target.rotateQuarterTurns = recipe.rotateQuarterTurns
+            target.flipHorizontal = recipe.flipHorizontal
+        }
+        applyRecipe(target, preset: preset)
+    }
+
+    // MARK: - Crop & rotate
+
+    func setCropAspect(_ aspect: CropAspect) {
+        guard recipe.cropAspect != aspect else { return }
+        var updated = recipe
+        updated.cropAspect = aspect
+        applyRecipe(updated, preset: activePreset)
+    }
+
+    func rotateClockwise() {
+        var updated = recipe
+        updated.rotateQuarterTurns = (recipe.rotateQuarterTurns + 1) % 4
+        applyRecipe(updated, preset: activePreset)
+    }
+
+    func toggleFlipHorizontal() {
+        var updated = recipe
+        updated.flipHorizontal.toggle()
+        applyRecipe(updated, preset: activePreset)
+    }
+
+    func resetCropAndRotation() {
+        guard recipe.hasCropOrRotation else { return }
+        var updated = recipe
+        updated.cropAspect = .original
+        updated.rotateQuarterTurns = 0
+        updated.flipHorizontal = false
+        applyRecipe(updated, preset: activePreset)
     }
 
     func resetSelectedTool() {
@@ -209,7 +246,7 @@ final class PhotoEditorModel {
             return
         }
         let output = recipe.apply(to: source)
-        if let cgImage = ciContext.createCGImage(output, from: source.extent) {
+        if let cgImage = ciContext.createCGImage(output, from: output.extent) {
             previewImage = UIImage(cgImage: cgImage)
             analysis = ImageStatistics.analyze(cgImage) ?? sourceAnalysis
         }
@@ -242,7 +279,10 @@ final class PhotoEditorModel {
         }
 
         let source = CIImage(cgImage: cgImage)
-        let output = recipe.isIdentity ? source : recipe.apply(to: source)
+        var output = recipe.isIdentity ? source : recipe.apply(to: source)
+        // 将裁剪/旋转后的图像平移到原点，确保导出完整内容
+        let extent = output.extent
+        output = output.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
         guard let data = ciContext.jpegRepresentation(of: output, colorSpace: colorSpace, options: [:]) else {
