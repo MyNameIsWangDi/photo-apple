@@ -40,7 +40,7 @@ struct RootView: View {
             }
 
             Tab("图库", systemImage: "photo.on.rectangle.angled", value: AppTab.library) {
-                LibraryView()
+                LibraryView(isActive: selection == .library)
             }
 
             Tab("设置", systemImage: "gearshape", value: AppTab.settings) {
