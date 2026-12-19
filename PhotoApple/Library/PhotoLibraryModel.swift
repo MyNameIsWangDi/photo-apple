@@ -21,6 +21,12 @@ nonisolated enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+nonisolated struct AssetDayGroup: Identifiable {
+    let id: Date
+    let title: String
+    let assets: [PHAsset]
+}
+
 @Observable
 final class PhotoLibraryModel {
     enum AccessState: Equatable {
@@ -76,6 +82,50 @@ final class PhotoLibraryModel {
 
     func selectedAssets() -> [PHAsset] {
         assets.filter { selectedIDs.contains($0.localIdentifier) }
+    }
+
+    // MARK: - 按日期分组
+
+    /// 将当前筛选结果按拍摄日期分组（新到旧），用于时间线标题。
+    var groupedAssets: [AssetDayGroup] {
+        let calendar = Calendar.current
+        let now = Date()
+        var order: [Date] = []
+        var buckets: [Date: [PHAsset]] = [:]
+        for asset in filteredAssets {
+            let date = asset.creationDate ?? Date.distantPast
+            let day = calendar.startOfDay(for: date)
+            if buckets[day] == nil {
+                order.append(day)
+                buckets[day] = [asset]
+            } else {
+                buckets[day]?.append(asset)
+            }
+        }
+        return order.map { day in
+            AssetDayGroup(
+                id: day,
+                title: Self.dayTitle(for: day, relativeTo: now, calendar: calendar),
+                assets: buckets[day] ?? []
+            )
+        }
+    }
+
+    static func dayTitle(for day: Date, relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(day, inSameDayAs: now) {
+            return "今天"
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)),
+           calendar.isDate(day, inSameDayAs: yesterday) {
+            return "昨天"
+        }
+        let year = calendar.component(.year, from: day)
+        let currentYear = calendar.component(.year, from: now)
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = year == currentYear ? "M月d日 EEEE" : "yyyy年M月d日"
+        return formatter.string(from: day)
     }
 
     var filteredAssets: [PHAsset] {

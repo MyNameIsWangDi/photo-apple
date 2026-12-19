@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import CoreGraphics
 import Foundation
 import Testing
 @testable import PhotoApple
@@ -149,5 +150,21 @@ struct CameraSupportTests {
         model.cancelCountdown()
         #expect(model.countdown == 0)
         #expect(!model.isCapturing)
+    }
+
+    @Test func focusExposureLockToggles() {
+        let model = CameraModel()
+        #expect(!model.isFocusExposureLocked)
+
+        model.lockFocusExposure(at: CGPoint(x: 0.5, y: 0.5))
+        #expect(model.isFocusExposureLocked)
+
+        model.focus(at: CGPoint(x: 0.4, y: 0.4))
+        #expect(!model.isFocusExposureLocked)
+
+        model.lockFocusExposure(at: CGPoint(x: 0.6, y: 0.6))
+        #expect(model.isFocusExposureLocked)
+        model.lockFocusExposure(at: CGPoint(x: 0.2, y: 0.3))
+        #expect(model.isFocusExposureLocked)
     }
 }

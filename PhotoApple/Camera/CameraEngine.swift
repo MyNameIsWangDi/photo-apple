@@ -402,6 +402,24 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
         }
     }
 
+    /// 在指定点锁定对焦与曝光（AE/AF Lock），保持到下一次点按对焦或切回自动 / 手动模式。
+    func lockFocusExposure(at point: CGPoint) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.currentDevice else { return }
+            self.focusGeneration += 1
+            self.configureDevice(device) { device in
+                if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus) {
+                    device.focusPointOfInterest = point
+                    device.focusMode = .autoFocus
+                }
+                if device.isExposurePointOfInterestSupported, device.isExposureModeSupported(.autoExpose) {
+                    device.exposurePointOfInterest = point
+                    device.exposureMode = .autoExpose
+                }
+            }
+        }
+    }
+
     // MARK: - Exposure / White balance / Focus
 
     /// 自动曝光下的曝光补偿（EV）

@@ -75,6 +75,7 @@ struct CameraView: View {
         }
         .onChange(of: model.isFrontCamera) { _, _ in
             activeProControl = nil
+            focusIndicator = nil
         }
         .onDisappear {
             model.stop()
@@ -135,7 +136,7 @@ struct CameraView: View {
         }
     }
 
-    // MARK: - Tap to focus & pinch to zoom
+    // MARK: - Tap to focus / double-tap lock & pinch to zoom
 
     private var focusGestureLayer: some View {
         GeometryReader { _ in
@@ -143,9 +144,15 @@ struct CameraView: View {
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(
-                        SpatialTapGesture()
+                        SpatialTapGesture(count: 2)
+                            .exclusively(before: SpatialTapGesture(count: 1))
                             .onEnded { value in
-                                handleTapToFocus(at: value.location)
+                                switch value {
+                                case .first(let doubleTap):
+                                    handleDoubleTap(at: doubleTap.location)
+                                case .second(let singleTap):
+                                    handleTapToFocus(at: singleTap.location)
+                                }
                             }
                     )
                     .simultaneousGesture(
@@ -166,7 +173,7 @@ struct CameraView: View {
                     )
 
                 if let indicator = focusIndicator {
-                    FocusReticleView()
+                    FocusReticleView(isLocked: indicator.isLocked)
                         .position(indicator.location)
                         .id(indicator.id)
                         .transition(.scale(scale: 1.3).combined(with: .opacity))
@@ -182,12 +189,26 @@ struct CameraView: View {
         let devicePoint = layer.captureDevicePointConverted(fromLayerPoint: location)
         model.focus(at: devicePoint)
         Haptics.impact(.light, intensity: 0.7)
+        showFocusIndicator(at: location, locked: false, autoHide: true)
+    }
 
-        let newIndicator = FocusIndicator(location: location)
+    /// 双击取景框：在该点锁定对焦与曝光（AE/AF Lock），对焦框常驻直到下一次点按或切换镜头。
+    private func handleDoubleTap(at location: CGPoint) {
+        guard let layer = previewStore.layer else { return }
+        let devicePoint = layer.captureDevicePointConverted(fromLayerPoint: location)
+        model.lockFocusExposure(at: devicePoint)
+        Haptics.impact(.medium)
+        showFocusIndicator(at: location, locked: true, autoHide: false)
+    }
+
+    private func showFocusIndicator(at location: CGPoint, locked: Bool, autoHide: Bool) {
+        let newIndicator = FocusIndicator(location: location, isLocked: locked)
         focusHideTask?.cancel()
+        focusHideTask = nil
         withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
             focusIndicator = newIndicator
         }
+        guard autoHide else { return }
         focusHideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.2))
             if Task.isCancelled { return }
@@ -223,6 +244,17 @@ struct CameraView: View {
                     .glassEffect(.regular, in: .capsule)
                     .padding(.top, 56)
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .allowsHitTesting(false)
+            }
+            if model.isFocusExposureLocked {
+                Label("AE/AF 已锁定", systemImage: "lock.fill")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.yellow)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.top, 8)
+                    .transition(.opacity)
                     .allowsHitTesting(false)
             }
             Spacer(minLength: 0)
@@ -745,17 +777,26 @@ struct CameraView: View {
 struct FocusIndicator: Identifiable, Equatable {
     let id = UUID()
     let location: CGPoint
+    var isLocked: Bool = false
 }
 
 struct FocusReticleView: View {
+    var isLocked: Bool = false
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 6)
                 .stroke(Color.yellow, lineWidth: 1.6)
                 .frame(width: 72, height: 72)
-            Circle()
-                .fill(Color.yellow)
-                .frame(width: 5, height: 5)
+            if isLocked {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.yellow)
+            } else {
+                Circle()
+                    .fill(Color.yellow)
+                    .frame(width: 5, height: 5)
+            }
         }
         .shadow(color: .black.opacity(0.4), radius: 2)
     }

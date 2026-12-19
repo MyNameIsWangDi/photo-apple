@@ -202,66 +202,91 @@ struct LibraryView: View {
 
     private var grid: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 2) {
-                ForEach(model.filteredAssets, id: \.localIdentifier) { asset in
-                    let isSelected = model.selectedIDs.contains(asset.localIdentifier)
-                    Button {
-                        if model.isSelecting {
-                            withAnimation(.snappy(duration: 0.2)) {
-                                model.toggleSelection(asset)
-                            }
-                            Haptics.selection()
-                        } else if asset.mediaType == .image {
-                            editingAsset = SelectedAsset(asset: asset)
-                        } else {
-                            videoAsset = SelectedAsset(asset: asset)
-                        }
-                    } label: {
-                        ZStack(alignment: .topLeading) {
-                            AssetThumbnailView(asset: asset, manager: model.imageManager)
-                            if model.isSelecting {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 22, weight: .semibold))
-                                    .foregroundStyle(isSelected ? Color.yellow : Color.white)
-                                    .shadow(color: .black.opacity(0.55), radius: 3)
-                                    .padding(6)
+            LazyVStack(spacing: 4, pinnedViews: [.sectionHeaders]) {
+                ForEach(model.groupedAssets) { group in
+                    Section {
+                        LazyVGrid(columns: columns, spacing: 2) {
+                            ForEach(group.assets, id: \.localIdentifier) { asset in
+                                assetCell(asset)
                             }
                         }
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button {
-                            if !model.isSelecting {
-                                model.toggleSelecting()
-                            }
-                            if !model.selectedIDs.contains(asset.localIdentifier) {
-                                model.toggleSelection(asset)
-                            }
-                        } label: {
-                            Label("选择", systemImage: "checkmark.circle")
+                        .padding(.horizontal, 2)
+                        .padding(.bottom, 10)
+                    } header: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(group.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white.opacity(0.92))
+                            Spacer()
+                            Text("\(group.assets.count) 项")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.5))
                         }
-                        Button {
-                            infoAsset = SelectedAsset(asset: asset)
-                        } label: {
-                            Label("查看信息", systemImage: "info.circle")
-                        }
-                        Button {
-                            Task { await model.toggleFavorite(for: asset) }
-                        } label: {
-                            Label(asset.isFavorite ? "取消收藏" : "收藏", systemImage: asset.isFavorite ? "heart.slash" : "heart")
-                        }
-                        Button(role: .destructive) {
-                            pendingDelete = SelectedAsset(asset: asset)
-                        } label: {
-                            Label("删除", systemImage: "trash")
-                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .frame(maxWidth: .infinity)
+                        .background(.ultraThinMaterial)
                     }
                 }
             }
-            .padding(.horizontal, 2)
             .padding(.bottom, 12)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+
+    private func assetCell(_ asset: PHAsset) -> some View {
+        let isSelected = model.selectedIDs.contains(asset.localIdentifier)
+        return Button {
+            if model.isSelecting {
+                withAnimation(.snappy(duration: 0.2)) {
+                    model.toggleSelection(asset)
+                }
+                Haptics.selection()
+            } else if asset.mediaType == .image {
+                editingAsset = SelectedAsset(asset: asset)
+            } else {
+                videoAsset = SelectedAsset(asset: asset)
+            }
+        } label: {
+            ZStack(alignment: .topLeading) {
+                AssetThumbnailView(asset: asset, manager: model.imageManager)
+                if model.isSelecting {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(isSelected ? Color.yellow : Color.white)
+                        .shadow(color: .black.opacity(0.55), radius: 3)
+                        .padding(6)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                if !model.isSelecting {
+                    model.toggleSelecting()
+                }
+                if !model.selectedIDs.contains(asset.localIdentifier) {
+                    model.toggleSelection(asset)
+                }
+            } label: {
+                Label("选择", systemImage: "checkmark.circle")
+            }
+            Button {
+                infoAsset = SelectedAsset(asset: asset)
+            } label: {
+                Label("查看信息", systemImage: "info.circle")
+            }
+            Button {
+                Task { await model.toggleFavorite(for: asset) }
+            } label: {
+                Label(asset.isFavorite ? "取消收藏" : "收藏", systemImage: asset.isFavorite ? "heart.slash" : "heart")
+            }
+            Button(role: .destructive) {
+                pendingDelete = SelectedAsset(asset: asset)
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
     }
 
     private var selectionBar: some View {

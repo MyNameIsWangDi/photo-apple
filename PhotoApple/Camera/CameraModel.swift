@@ -109,6 +109,7 @@ final class CameraModel {
     var shutterSeconds: Double = 0
     var lastCapturedThumbnail: UIImage?
     var errorMessage: String?
+    var isFocusExposureLocked = false
 
     // MARK: - 专业手动参数
 
@@ -228,7 +229,20 @@ final class CameraModel {
         if manualExposureEnabled {
             setManualExposureEnabled(false)
         }
+        isFocusExposureLocked = false
         engine.focus(at: devicePoint, includeExposure: true)
+    }
+
+    /// 双击取景框：锁定该点的对焦与曝光（AE/AF Lock）。
+    func lockFocusExposure(at devicePoint: CGPoint) {
+        if manualFocusEnabled {
+            setManualFocusEnabled(false)
+        }
+        if manualExposureEnabled {
+            setManualExposureEnabled(false)
+        }
+        isFocusExposureLocked = true
+        engine.lockFocusExposure(at: devicePoint)
     }
 
     func primaryAction() {
@@ -303,6 +317,7 @@ final class CameraModel {
         guard supportsManualExposure else { return }
         manualExposureEnabled = enabled
         if enabled {
+            isFocusExposureLocked = false
             if isoValue > 0 {
                 manualISO = clampISO(isoValue)
             } else {
@@ -354,6 +369,9 @@ final class CameraModel {
 
     func setManualFocusEnabled(_ enabled: Bool) {
         guard supportsManualFocus else { return }
+        if enabled {
+            isFocusExposureLocked = false
+        }
         manualFocusEnabled = enabled
         engine.setManualFocus(enabled: enabled, lensPosition: focusLensPosition)
     }
@@ -470,6 +488,7 @@ final class CameraModel {
             manualExposureEnabled = false
             manualWhiteBalanceEnabled = false
             manualFocusEnabled = false
+            isFocusExposureLocked = false
             exposureBias = 0
 
             startProPolling()
