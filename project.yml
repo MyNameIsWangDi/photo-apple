@@ -52,6 +52,19 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
 
+  PhotoAppleUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PhotoAppleUITests
+    dependencies:
+      - target: PhotoApple
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mynameiswangdi.photoapple.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: PhotoApple
+
   PhotoAppleTests:
     type: bundle.unit-test
     platform: iOS
@@ -70,6 +83,7 @@ schemes:
       targets:
         PhotoApple: all
         PhotoAppleTests: [test]
+        PhotoAppleUITests: [test]
     run:
       config: Debug
     test:
@@ -77,6 +91,7 @@ schemes:
       gatherCoverageData: true
       targets:
         - PhotoAppleTests
+        - PhotoAppleUITests
     profile:
       config: Release
     analyze:
