@@ -64,6 +64,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.mynameiswangdi.photoapple.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: PhotoApple
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
 
   PhotoAppleTests:
     type: bundle.unit-test
