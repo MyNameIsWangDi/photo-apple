@@ -149,30 +149,25 @@ jobs:
           TCC_DB="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/TCC/TCC.db"
           echo "TCC db exists: $(test -f "$TCC_DB" && echo yes || echo no)"
 
-          # Shut down the simulator so TCC.db is unlocked and all TCC caches are flushed
-          xcrun simctl shutdown "$UDID" || true
-          sleep 3
+          echo "== Runtime TCC photo services =="
+          TCC_BIN=$(find /Library/Developer/CoreSimulator/Volumes -path '*RuntimeRoot/System/Library/PrivateFrameworks/TCC.framework/TCC' 2>/dev/null | head -1 || true)
+          if [ -n "$TCC_BIN" ]; then
+            strings "$TCC_BIN" | grep -E '^kTCCService.*Photo' | sort -u || true
+          else
+            echo "TCC binary not found"
+          fi
 
-          # simctl privacy grant photos is unreliable on iOS 26; pre-approve full photo access
-          # directly in TCC before installing the app and rebooting (avoids cached permission state)
+          # Pre-approve full photo access before installing the app (permission state is cached per install)
           python3 - "$TCC_DB" "$BUNDLE_ID" <<'PY'
           import sqlite3, sys, time
           db, bundle = sys.argv[1], sys.argv[2]
           try:
-              con = sqlite3.connect(db)
+              con = sqlite3.connect(db, timeout=10)
               cur = con.cursor()
-              cols = [r[1] for r in cur.execute("PRAGMA table_info(access)").fetchall()]
+              print("tcc distinct photo services:", cur.execute("select distinct service from access where service like '%Photo%'").fetchall())
               print("tcc rows before:", cur.execute("select service,client,auth_value,auth_reason,flags from access where client=?", (bundle,)).fetchall())
               cur.execute("DELETE FROM access WHERE client=?", (bundle,))
-              keys = ["service", "client", "client_type", "auth_value", "auth_reason", "auth_version", "flags"]
-              vals = ["kTCCServicePhotos", bundle, 0, 2, 4, 1, 0]
-              if "last_modified" in cols:
-                  keys.append("last_modified"); vals.append(int(time.time()))
-              if "indirect_object_identifier" in cols:
-                  keys.append("indirect_object_identifier"); vals.append("UNUSED")
-              if "indirect_object_identifier_type" in cols:
-                  keys.append("indirect_object_identifier_type"); vals.append(0)
-              cur.execute("INSERT OR REPLACE INTO access (%s) VALUES (%s)" % (",".join(keys), ",".join(["?"] * len(vals))), vals)
+              cur.execute("INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified, indirect_object_identifier, indirect_object_identifier_type) VALUES (?, ?, 0, 2, 2, 1, 0, ?, 'UNUSED', 0)", ("kTCCServicePhotos", bundle, int(time.time())))
               con.commit()
               print("tcc rows after:", cur.execute("select service,client,auth_value,auth_reason,flags from access where client=?", (bundle,)).fetchall())
               con.close()
@@ -180,10 +175,21 @@ jobs:
               print("TCC inject error:", exc)
           PY
 
-          xcrun simctl boot "$UDID" || true
+          # Restart SpringBoard so the TCC change is picked up, then install and verify rows persisted
+          xcrun simctl spawn "$UDID" launchctl kickstart -k system/com.apple.SpringBoard || true
+          sleep 5
           xcrun simctl bootstatus "$UDID" -b || true
-          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           xcrun simctl install "$UDID" "$APP_PATH"
+          python3 - "$TCC_DB" "$BUNDLE_ID" <<'PY'
+          import sqlite3, sys
+          try:
+              con = sqlite3.connect(sys.argv[1], timeout=10)
+              print("tcc rows after install:", con.execute("select service,client,auth_value,auth_reason,flags from access where client=?", (sys.argv[2],)).fetchall())
+              con.close()
+          except Exception as exc:
+              print("TCC verify error:", exc)
+          PY
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
 
           MEDIA_FILES=("PhotoApple/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
           while IFS= read -r f; do
