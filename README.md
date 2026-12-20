@@ -2,7 +2,7 @@
 
 面向 iPhone 的专业级拍照、录像、相册与修图应用：iOS 26 原生（Swift 6 + SwiftUI），采用 Liquid Glass 设计语言，所有照片与编辑数据只在设备端处理。
 
-> 当前阶段：**V1.5 专业版**（专业相机 + 图库管理 + 修图工作流 + 设置）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
+> 当前阶段：**V1.6 专业版**（专业相机 + 原生照片 App 风格图库 + 修图工作流 + 设置）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
 
 ## 功能一览
 
@@ -23,9 +23,11 @@
 ### 图库（PhotoKit）
 
 - 权限管理：自动申请读写真权限，支持「有限访问」横幅与系统管理面板入口，拒绝后提供跳转系统设置。
-- 网格浏览：全部 / 照片 / 视频 / 收藏 四个分类筛选；按拍摄日期分组为时间线（今天 / 昨天 / 具体日期），吸顶日期标题显示当天数量；视频显示时长角标，收藏显示心形角标；回到前台自动刷新。
+- 原生照片 App 风格浏览：顶部玻璃胶囊分段切换「年 / 月 / 全部照片」；「全部照片」按天分组时间线（今天 / 昨天 / 具体日期），「月」按 `M月` / `yyyy年M月` 分组，「年」按年份分组；粘性玻璃大标题显示分组数量。
+- 无边缝网格与双指缩放：缩略图铺满屏幕宽度、1.5pt 细缝；双指捏合实时切换 3–6 列网格密度并持久化；视频显示时长角标，收藏显示心形角标。
+- 筛选与刷新：右上角玻璃菜单切换全部 / 照片 / 视频 / 收藏，并可手动刷新；回到前台自动刷新。
 - 快捷管理：长按缩略图可选择 / 查看信息 / 切换收藏 / 删除（删除前有二次确认），操作后列表即时刷新。
-- 多选批量管理：工具栏「选择」进入多选模式，支持点选、长按快捷选择、全选 / 取消全选，底部毛玻璃操作栏一键批量收藏、取消收藏或删除（删除前确认）。
+- 多选批量管理：工具栏「选择」进入多选模式，支持点选、长按快捷选择、全选 / 取消全选，选中角标位于缩略图右下角；底部毛玻璃操作栏一键批量收藏、取消收藏或删除（删除前确认）。
 - 照片信息：读取系统相册资源与 EXIF，显示尺寸、文件大小、格式、相机与镜头、焦距（含 35mm 等效）、光圈、快门、ISO、曝光补偿、拍摄/修改时间、位置等；视频显示时长、画面尺寸、帧率与文件大小。
 - 视频播放：AVKit 播放，显示时长与分辨率，支持收藏切换。
 - 点开照片直接进入修图。
@@ -59,9 +61,10 @@ PhotoApple/
   Settings/      设置与关于
   Shared/        GlassIconButton、LevelModel（水平仪）、AppSettings、ImageHelpers、Haptics（触感反馈）
   Resources/     Assets.xcassets（占位图标与强调色）
-PhotoAppleTests/ 单元测试（Swift Testing）：EditRecipe / EditPreset / 图像统计与自动增强 / 相机参数、定时与读数
+PhotoAppleTests/ 单元测试（Swift Testing）：EditRecipe / EditPreset / 图像统计与自动增强 / 相机参数、定时与读数 / 图库分组
+PhotoAppleUITests/ UI 测试：真实点击系统相册完全访问弹窗，供截图流程使用
 project.yml      XcodeGen 工程描述（唯一真源）
-.github/workflows/ios.yml  GitHub Actions：模拟器测试 + 真机 SDK 无签名编译
+.github/workflows/ios.yml  GitHub Actions：模拟器测试 + 真机 SDK 无签名编译 + 模拟器截图
 ```
 
 ## 在 GitHub 上编译（当前方式）
@@ -69,9 +72,9 @@ project.yml      XcodeGen 工程描述（唯一真源）
 推送到 `main` 或手动触发 **Actions → iOS CI** 即可，工作流会：
 
 1. 在 `macos-26`（Xcode 26.6 / iOS 26.5 SDK）上安装 XcodeGen 并生成 `PhotoApple.xcodeproj`；
-2. 用 iPhone 17 Pro (iOS 26.5) 模拟器执行 `xcodebuild test`（含单元测试）；
+2. 用 iPhone 17 Pro (iOS 26.5) 模拟器执行 `xcodebuild test`（含单元测试与 UI 测试）；
 3. 用 `generic/platform=iOS` 做一次无签名的真机 SDK 编译；
-4. 上传测试结果 `TestResults.xcresult` 作为 Artifact。
+4. 截取相机 / 图库 / 月视图 / 年视图 / 编辑器 / 裁剪 / 设置等页面并上传截图与测试结果 Artifact。
 
 > 提示：私有仓库的 macOS Runner 按 10 倍抵扣免费额度（免费版约 200 分钟/月）；公开仓库的标准 Runner 免费。可在仓库 Settings 里切换可见性。
 
@@ -92,7 +95,7 @@ open PhotoApple.xcodeproj
 ## 路线图
 
 - **M1 相机 ✅**：多摄虚拟设备与 0.5×/长焦切换、手动 ISO/快门/白平衡/对焦、水平仪与网格、ProRAW；高分辨率（48MP/24MP）与 Log/ProRes 后续追加
-- **M2 修图 ✅（进阶）**：10 参数 + 7 预设 + 直方图 + 自动增强 + 拷贝/粘贴参数 + 撤销重做 + 对比原图 + 保存副本；曲线、HSL、局部调整、LUT、编辑数据写回系统相册（`PHContentEditingOutput`）后续追加
+- **M2 修图 ✅（进阶）**：11 参数 + 7 预设 + 直方图 + 自动增强 + 拷贝/粘贴参数 + 撤销重做 + 对比原图 + 保存副本；曲线、HSL、局部调整、LUT、编辑数据写回系统相册（`PHContentEditingOutput`）后续追加
 - **M3 视频**：AVFoundation 剪辑、调色、变速、导出
 - **M4 AI**：Vision 主体分割/消除、超分降噪（Core AI）、自然语言搜图（Foundation Models）、App Intents / 聚焦
 - **M5 上架**：订阅、TestFlight、审核素材
