@@ -26,21 +26,6 @@ struct LibraryView: View {
     private let minColumns = 3
     private let maxColumns = 6
 
-    init(isActive: Bool = true) {
-        self.isActive = isActive
-        _columnCount = AppStorage(wrappedValue: 3, "library.gridColumns")
-        #if DEBUG
-        switch ProcessInfo.processInfo.environment["PHOTOAPPLE_LIBRARY_SCOPE"] ?? "" {
-        case "years":
-            _scope = State(initialValue: .years)
-        case "months":
-            _scope = State(initialValue: .months)
-        default:
-            break
-        }
-        #endif
-    }
-
     var body: some View {
         NavigationStack {
             content
@@ -92,6 +77,9 @@ struct LibraryView: View {
         .task(id: isActive) {
             // TabView 会预先实例化所有 Tab；仅在切到图库时才访问相册，避免启动即弹权限框
             guard isActive else { return }
+            #if DEBUG
+            applyScreenshotScopeIfNeeded()
+            #endif
             await model.refresh()
             #if DEBUG
             await openEditorForScreenshotIfNeeded()
@@ -155,6 +143,19 @@ struct LibraryView: View {
     }
 
     #if DEBUG
+    /// CI 截图场景：设置初始浏览维度（年 / 月），默认为全部照片。
+    @MainActor
+    private func applyScreenshotScopeIfNeeded() {
+        switch ProcessInfo.processInfo.environment["PHOTOAPPLE_LIBRARY_SCOPE"] ?? "" {
+        case "years":
+            scope = .years
+        case "months":
+            scope = .months
+        default:
+            break
+        }
+    }
+
     /// CI 截图场景：自动打开第一张照片的编辑页。
     @MainActor
     private func openEditorForScreenshotIfNeeded() async {
@@ -270,7 +271,7 @@ struct LibraryView: View {
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? AccessibilityTraits.isSelected : AccessibilityTraits())
             }
         }
         .padding(3)
