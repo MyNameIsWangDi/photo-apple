@@ -16,7 +16,30 @@ struct LibraryView: View {
     @State private var infoAsset: SelectedAsset?
     @State private var pendingBatchDelete = false
 
-    private let columns = [GridItem(.adaptive(minimum: 108), spacing: 2)]
+    // 苹果原生照片 App 风格的浏览状态
+    @State private var scope: LibraryScope = .all
+    @State private var pinchBaseColumns: Int?
+    @AppStorage("library.gridColumns") private var columnCount: Int = 3
+    @Namespace private var scopeNamespace
+
+    private let gridSpacing: CGFloat = 1.5
+    private let minColumns = 3
+    private let maxColumns = 6
+
+    init(isActive: Bool = true) {
+        self.isActive = isActive
+        _columnCount = AppStorage(wrappedValue: 3, "library.gridColumns")
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["PHOTOAPPLE_LIBRARY_SCOPE"] ?? "" {
+        case "years":
+            _scope = State(initialValue: .years)
+        case "months":
+            _scope = State(initialValue: .months)
+        default:
+            break
+        }
+        #endif
+    }
 
     var body: some View {
         NavigationStack {
@@ -45,12 +68,22 @@ struct LibraryView: View {
                                 }
                             }
                         } else {
-                            Button {
-                                Task { await model.refresh() }
+                            Menu {
+                                Picker("筛选", selection: filterBinding) {
+                                    ForEach(LibraryFilter.allCases) { filter in
+                                        Label(filter.title, systemImage: filter.systemImage).tag(filter)
+                                    }
+                                }
+                                Divider()
+                                Button {
+                                    Task { await model.refresh() }
+                                } label: {
+                                    Label("刷新图库", systemImage: "arrow.clockwise")
+                                }
                             } label: {
-                                Image(systemName: "arrow.clockwise")
+                                Image(systemName: "ellipsis")
                             }
-                            .accessibilityLabel("刷新图库")
+                            .accessibilityLabel("筛选与刷新")
                         }
                     }
                 }
@@ -108,6 +141,17 @@ struct LibraryView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
+    }
+
+    private var filterBinding: Binding<LibraryFilter> {
+        Binding(
+            get: { model.filter },
+            set: { newValue in
+                withAnimation(.snappy(duration: 0.25)) {
+                    model.filter = newValue
+                }
+            }
+        )
     }
 
     #if DEBUG
@@ -175,12 +219,14 @@ struct LibraryView: View {
 
     private var libraryBody: some View {
         VStack(spacing: 0) {
-            filterBar
+            scopePicker
+                .padding(.top, 2)
+                .padding(.bottom, 10)
 
             if model.accessState == .limited {
                 limitedBanner
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
+                    .padding(.bottom, 8)
             }
 
             if model.filteredAssets.isEmpty {
@@ -196,68 +242,111 @@ struct LibraryView: View {
         }
     }
 
-    private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(LibraryFilter.allCases) { filter in
-                    filterChip(filter)
+    // MARK: - 年 / 月 / 全部照片
+
+    private var scopePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(LibraryScope.allCases) { item in
+                let isSelected = scope == item
+                Button {
+                    guard scope != item else { return }
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.28)) {
+                        scope = item
+                    }
+                } label: {
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.9))
+                        .padding(.horizontal, item == .all ? 14 : 16)
+                        .frame(height: 34)
+                        .background {
+                            if isSelected {
+                                Capsule(style: .continuous)
+                                    .fill(Color.yellow)
+                                    .matchedGeometryEffect(id: "library-scope", in: scopeNamespace)
+                            }
+                        }
+                        .contentShape(.capsule)
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
         }
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
     }
 
-    private func filterChip(_ filter: LibraryFilter) -> some View {
-        let isSelected = model.filter == filter
-        return Button {
-            withAnimation(.snappy(duration: 0.25)) {
-                model.filter = filter
-            }
-        } label: {
-            Text(filter.title)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(isSelected ? Color.black : Color.white)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(), in: .capsule)
+    private var gridColumns: [GridItem] {
+        let count = min(maxColumns, max(minColumns, columnCount))
+        return Array(repeating: GridItem(.flexible(minimum: 30), spacing: gridSpacing), count: count)
     }
 
     private var grid: some View {
         ScrollView {
-            LazyVStack(spacing: 4, pinnedViews: [.sectionHeaders]) {
-                ForEach(model.groupedAssets) { group in
+            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                ForEach(model.groupedAssets(for: scope)) { group in
                     Section {
-                        LazyVGrid(columns: columns, spacing: 2) {
+                        LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
                             ForEach(group.assets, id: \.localIdentifier) { asset in
                                 assetCell(asset)
                             }
                         }
-                        .padding(.horizontal, 2)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, 20)
                     } header: {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(group.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white.opacity(0.92))
-                            Spacer()
-                            Text("\(group.assets.count) 项")
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.5))
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .frame(maxWidth: .infinity)
-                        .background(.ultraThinMaterial)
+                        sectionHeader(group)
                     }
                 }
             }
-            .padding(.bottom, 12)
+            .padding(.bottom, 24)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
+        .simultaneousGesture(magnifyGesture)
+    }
+
+    private func sectionHeader(_ group: AssetDayGroup) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(group.title)
+                .font(.system(size: 21, weight: .bold))
+                .foregroundStyle(.white)
+            Spacer(minLength: 8)
+            Text("\(group.assets.count) 项")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(Color.black.opacity(0.32))
+            }
+        }
+    }
+
+    /// 双指捏合改变网格密度（3–6 列），与系统照片 App 的网格缩放一致。
+    private var magnifyGesture: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                if pinchBaseColumns == nil {
+                    pinchBaseColumns = columnCount
+                }
+                let base = Double(pinchBaseColumns ?? columnCount)
+                let scale = max(Double(value.magnification), 0.05)
+                let target = Int((base / scale).rounded())
+                let clamped = min(maxColumns, max(minColumns, target))
+                if clamped != columnCount {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        columnCount = clamped
+                    }
+                    Haptics.selection()
+                }
+            }
+            .onEnded { _ in
+                pinchBaseColumns = nil
+            }
     }
 
     private func assetCell(_ asset: PHAsset) -> some View {
@@ -274,8 +363,12 @@ struct LibraryView: View {
                 videoAsset = SelectedAsset(asset: asset)
             }
         } label: {
-            ZStack(alignment: .topLeading) {
-                AssetThumbnailView(asset: asset, manager: model.imageManager)
+            ZStack(alignment: .bottomTrailing) {
+                AssetThumbnailView(
+                    asset: asset,
+                    manager: model.imageManager,
+                    showsMediaBadge: !model.isSelecting
+                )
                 if model.isSelecting {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 22, weight: .semibold))
@@ -410,6 +503,7 @@ struct LibraryView: View {
 struct AssetThumbnailView: View {
     let asset: PHAsset
     let manager: PHCachingImageManager
+    var showsMediaBadge: Bool = true
 
     @State private var image: UIImage?
 
@@ -426,35 +520,37 @@ struct AssetThumbnailView: View {
                     .foregroundStyle(.white.opacity(0.25))
             }
 
-            if asset.mediaType == .video {
-                VStack {
-                    Spacer()
-                    HStack {
+            if showsMediaBadge {
+                if asset.mediaType == .video {
+                    VStack {
                         Spacer()
-                        Label(durationText, systemImage: "video.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(.black.opacity(0.55), in: .capsule)
+                        HStack {
+                            Spacer()
+                            Label(durationText, systemImage: "video.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(.black.opacity(0.55), in: .capsule)
+                        }
                     }
+                    .padding(6)
                 }
-                .padding(6)
-            }
 
-            if asset.isFavorite {
-                VStack {
-                    HStack {
+                if asset.isFavorite {
+                    VStack {
+                        HStack {
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.yellow)
+                                .padding(5)
+                                .background(.black.opacity(0.45), in: .circle)
+                            Spacer()
+                        }
                         Spacer()
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.yellow)
-                            .padding(5)
-                            .background(.black.opacity(0.45), in: .circle)
                     }
-                    Spacer()
+                    .padding(6)
                 }
-                .padding(6)
             }
         }
         .aspectRatio(1, contentMode: .fill)
