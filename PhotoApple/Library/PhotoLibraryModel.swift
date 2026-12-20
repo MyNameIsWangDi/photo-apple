@@ -19,6 +19,32 @@ nonisolated enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
         case .favorites: return "收藏"
         }
     }
+
+    var systemImage: String {
+        switch self {
+        case .all: return "circle.grid.2x2"
+        case .photos: return "photo"
+        case .videos: return "video"
+        case .favorites: return "heart"
+        }
+    }
+}
+
+/// 图库浏览维度，对应苹果原生照片 App 的「年 / 月 / 全部照片」切换。
+nonisolated enum LibraryScope: String, CaseIterable, Identifiable, Sendable {
+    case years
+    case months
+    case all
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .years: return "年"
+        case .months: return "月"
+        case .all: return "全部照片"
+        }
+    }
 }
 
 nonisolated struct AssetDayGroup: Identifiable {
@@ -84,30 +110,73 @@ final class PhotoLibraryModel {
         assets.filter { selectedIDs.contains($0.localIdentifier) }
     }
 
-    // MARK: - 按日期分组
+    // MARK: - 按年 / 月 / 日分组
 
-    /// 将当前筛选结果按拍摄日期分组（新到旧），用于时间线标题。
+    /// 兼容旧调用：默认按日分组（全部照片时间线）。
     var groupedAssets: [AssetDayGroup] {
+        groupedAssets(for: .all)
+    }
+
+    /// 将当前筛选结果按浏览维度分组（新到旧），用于图库时间线标题。
+    func groupedAssets(for scope: LibraryScope) -> [AssetDayGroup] {
         let calendar = Calendar.current
         let now = Date()
         var order: [Date] = []
         var buckets: [Date: [PHAsset]] = [:]
         for asset in filteredAssets {
             let date = asset.creationDate ?? Date.distantPast
-            let day = calendar.startOfDay(for: date)
-            if buckets[day] == nil {
-                order.append(day)
-                buckets[day] = [asset]
+            let key = Self.groupingKey(for: date, scope: scope, calendar: calendar)
+            if buckets[key] == nil {
+                order.append(key)
+                buckets[key] = [asset]
             } else {
-                buckets[day]?.append(asset)
+                buckets[key]?.append(asset)
             }
         }
-        return order.map { day in
+        return order.map { key in
             AssetDayGroup(
-                id: day,
-                title: Self.dayTitle(for: day, relativeTo: now, calendar: calendar),
-                assets: buckets[day] ?? []
+                id: key,
+                title: Self.sectionTitle(for: key, scope: scope, relativeTo: now, calendar: calendar),
+                assets: buckets[key] ?? []
             )
+        }
+    }
+
+    /// 计算资源所属分组的起始时间：日 / 月 / 年。
+    nonisolated static func groupingKey(for date: Date, scope: LibraryScope, calendar: Calendar = .current) -> Date {
+        switch scope {
+        case .all:
+            return calendar.startOfDay(for: date)
+        case .months:
+            let components = calendar.dateComponents([.year, .month], from: date)
+            return calendar.date(from: components) ?? calendar.startOfDay(for: date)
+        case .years:
+            let components = calendar.dateComponents([.year], from: date)
+            return calendar.date(from: components) ?? calendar.startOfDay(for: date)
+        }
+    }
+
+    /// 分组标题：全部照片使用「今天 / 昨天 / M月d日 EEEE」；月视图「M月」或「yyyy年M月」；年视图「yyyy年」。
+    nonisolated static func sectionTitle(
+        for key: Date,
+        scope: LibraryScope,
+        relativeTo now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
+        switch scope {
+        case .all:
+            return dayTitle(for: key, relativeTo: now, calendar: calendar)
+        case .months:
+            let year = calendar.component(.year, from: key)
+            let currentYear = calendar.component(.year, from: now)
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.dateFormat = year == currentYear ? "M月" : "yyyy年M月"
+            return formatter.string(from: key)
+        case .years:
+            return "\(calendar.component(.year, from: key))年"
         }
     }
 
