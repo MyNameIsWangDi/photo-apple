@@ -35,6 +35,32 @@ struct LibrarySupportTests {
         #expect(olderTitle.contains("5月1日"))
     }
 
+    @Test func monthAndYearSectionTitles() throws {
+        let calendar = makeCalendar()
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 15)))
+
+        let currentMonth = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 6)))
+        #expect(PhotoLibraryModel.sectionTitle(for: currentMonth, scope: .months, relativeTo: now, calendar: calendar) == "11月")
+
+        let olderMonth = try #require(calendar.date(from: DateComponents(year: 2020, month: 7, day: 3)))
+        #expect(PhotoLibraryModel.sectionTitle(for: olderMonth, scope: .months, relativeTo: now, calendar: calendar) == "2020年7月")
+
+        let olderYear = try #require(calendar.date(from: DateComponents(year: 2018, month: 3, day: 30)))
+        #expect(PhotoLibraryModel.sectionTitle(for: olderYear, scope: .years, relativeTo: now, calendar: calendar) == "2018年")
+    }
+
+    @Test func groupingKeyBucketsByScope() throws {
+        let calendar = makeCalendar()
+        let a = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 6, hour: 10)))
+        let b = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 28, hour: 23)))
+        let c = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9)))
+
+        #expect(PhotoLibraryModel.groupingKey(for: a, scope: .months, calendar: calendar) == PhotoLibraryModel.groupingKey(for: b, scope: .months, calendar: calendar))
+        #expect(PhotoLibraryModel.groupingKey(for: a, scope: .months, calendar: calendar) != PhotoLibraryModel.groupingKey(for: c, scope: .months, calendar: calendar))
+        #expect(PhotoLibraryModel.groupingKey(for: a, scope: .years, calendar: calendar) == PhotoLibraryModel.groupingKey(for: c, scope: .years, calendar: calendar))
+        #expect(PhotoLibraryModel.groupingKey(for: a, scope: .all, calendar: calendar) == calendar.startOfDay(for: a))
+    }
+
     @Test func selectionStateHelpersWork() {
         let model = PhotoLibraryModel()
         #expect(model.selectedIDs.isEmpty)
