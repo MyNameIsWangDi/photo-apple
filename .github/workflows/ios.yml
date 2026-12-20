@@ -176,6 +176,12 @@ jobs:
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=settings xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
           shoot 05-settings 4
 
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_LIBRARY_SCOPE=months xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 06-library-months 5
+
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_LIBRARY_SCOPE=years xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 07-library-years 5
+
           xcrun simctl status_bar "$UDID" clear || true
           ls -la screenshots
 
