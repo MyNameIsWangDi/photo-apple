@@ -202,3 +202,58 @@ jobs:
           path: build/TestResults.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  package-ipa:
+    name: Package unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SCHEME: PhotoApple
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build Release for device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project PhotoApple.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build-ipa \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -quiet
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build-ipa/Build/Products/Release-iphoneos/PhotoApple.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "::error::Release app not found at $APP_PATH"
+            find build-ipa -maxdepth 5 -name "*.app" || true
+            exit 1
+          fi
+          rm -rf Payload PhotoApple-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry PhotoApple-unsigned.ipa Payload
+          ls -lh PhotoApple-unsigned.ipa
+          unzip -l PhotoApple-unsigned.ipa | head -30
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPA
+          path: PhotoApple-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
