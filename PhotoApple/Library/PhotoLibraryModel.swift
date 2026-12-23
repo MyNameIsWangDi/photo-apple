@@ -180,7 +180,7 @@ final class PhotoLibraryModel {
         }
     }
 
-    static func dayTitle(for day: Date, relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
+    nonisolated static func dayTitle(for day: Date, relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
         if calendar.isDate(day, inSameDayAs: now) {
             return "今天"
         }
