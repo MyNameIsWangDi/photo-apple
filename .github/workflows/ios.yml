@@ -156,13 +156,17 @@ jobs:
           done < <(find "/System/Library/Desktop Pictures" -maxdepth 2 -name "*.heic" 2>/dev/null | head -3 || true)
           idx=0
           for base in "${BASE_IMAGES[@]}"; do
-            for deg in 0 90 180 270; do
-              idx=$((idx+1))
-              out="sample-media/sample-${idx}.jpg"
-              if sips -s format jpeg -z 1600 1200 "$base" --out "$out" >/dev/null 2>&1; then
-                if [ "$deg" != "0" ]; then sips -r "$deg" "$out" >/dev/null 2>&1 || true; fi
-                MEDIA_FILES+=("$out")
-              fi
+            for dims in "1600:1200" "1200:1600"; do
+              for deg in 0 90 180 270; do
+                if [ "${#MEDIA_FILES[@]}" -ge 16 ]; then break 3; fi
+                idx=$((idx+1))
+                h="${dims%%:*}"; w="${dims#*:}"
+                out="sample-media/sample-${idx}.jpg"
+                if sips -s format jpeg -z "$h" "$w" "$base" --out "$out" >/dev/null 2>&1; then
+                  if [ "$deg" != "0" ]; then sips -r "$deg" "$out" >/dev/null 2>&1 || true; fi
+                  MEDIA_FILES+=("$out")
+                fi
+              done
             done
           done
           xcrun simctl addmedia "$UDID" "${MEDIA_FILES[@]}" || true

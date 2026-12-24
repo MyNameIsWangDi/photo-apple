@@ -511,57 +511,60 @@ struct AssetThumbnailView: View {
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
-            Color.white.opacity(0.06)
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                ZStack {
+                    Color.white.opacity(0.06)
 
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "photo")
-                    .foregroundStyle(.white.opacity(0.25))
-            }
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Image(systemName: "photo")
+                            .foregroundStyle(.white.opacity(0.25))
+                    }
 
-            if showsMediaBadge {
-                if asset.mediaType == .video {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            Label(durationText, systemImage: "video.fill")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                                .background(.black.opacity(0.55), in: .capsule)
+                    if showsMediaBadge {
+                        if asset.mediaType == .video {
+                            VStack {
+                                Spacer()
+                                HStack {
+                                    Spacer()
+                                    Label(durationText, systemImage: "video.fill")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 3)
+                                        .background(.black.opacity(0.55), in: .capsule)
+                                }
+                            }
+                            .padding(6)
+                        }
+
+                        if asset.isFavorite {
+                            VStack {
+                                HStack {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.yellow)
+                                        .padding(5)
+                                        .background(.black.opacity(0.45), in: .circle)
+                                    Spacer()
+                                }
+                                Spacer()
+                            }
+                            .padding(6)
                         }
                     }
-                    .padding(6)
-                }
-
-                if asset.isFavorite {
-                    VStack {
-                        HStack {
-                            Image(systemName: "heart.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.yellow)
-                                .padding(5)
-                                .background(.black.opacity(0.45), in: .circle)
-                            Spacer()
-                        }
-                        Spacer()
-                    }
-                    .padding(6)
                 }
             }
-        }
-        .aspectRatio(1, contentMode: .fill)
-        .clipped()
-        .task(id: asset.localIdentifier) {
-            let size = CGSize(width: 600, height: 600)
-            image = await loadThumbnail(size: size)
-        }
+            .clipped()
+            .task(id: asset.localIdentifier) {
+                let size = CGSize(width: 600, height: 600)
+                image = await loadThumbnail(size: size)
+            }
     }
 
     private var durationText: String {
