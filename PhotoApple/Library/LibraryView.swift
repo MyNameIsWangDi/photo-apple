@@ -19,11 +19,13 @@ struct LibraryView: View {
     // 苹果原生照片 App 风格的浏览状态
     @State private var scope: LibraryScope = .all
     @State private var pinchBaseColumns: Int?
+    @State private var lastHapticColumn: Int?
     @AppStorage("library.gridColumns") private var columnCount: Int = 5
 
-    private let gridSpacing: CGFloat = 2
+    private let gridSpacing: CGFloat = 1
     private let minColumns = 3
-    private let maxColumns = 8
+    private let maxColumns = 20
+    private let dateSubtitleMaxColumns = 5
 
     var body: some View {
         NavigationStack {
@@ -116,6 +118,10 @@ struct LibraryView: View {
         default:
             break
         }
+        if let raw = ProcessInfo.processInfo.environment["PHOTOAPPLE_LIBRARY_COLUMNS"],
+           let value = Int(raw) {
+            columnCount = min(maxColumns, max(minColumns, value))
+        }
     }
 
     /// CI 截图场景：自动打开第一张照片的编辑页。
@@ -193,40 +199,62 @@ struct LibraryView: View {
         )
     }
 
+    private var effectiveColumnCount: Int {
+        min(maxColumns, max(minColumns, columnCount))
+    }
+
+    private var showsDateSubtitle: Bool {
+        effectiveColumnCount <= dateSubtitleMaxColumns
+            && model.filteredAssets.first?.creationDate != nil
+    }
+
+    private var headerSubtitle: String {
+        if showsDateSubtitle,
+           let date = model.filteredAssets.first?.creationDate {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "zh_CN")
+            formatter.dateFormat = "yyyy年M月d日"
+            return formatter.string(from: date)
+        }
+        return "\(model.filteredAssets.count) 个项目"
+    }
+
     private var libraryBody: some View {
-        ZStack(alignment: .top) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    if model.accessState == .limited {
-                        limitedBanner
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 8)
-                    }
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if model.accessState == .limited {
+                            limitedBanner
+                                .padding(.horizontal, 12)
+                                .padding(.bottom, 8)
+                        }
 
-                    if model.filteredAssets.isEmpty {
-                        ContentUnavailableView(
-                            "该分类下暂无内容",
-                            systemImage: "photo.on.rectangle",
-                            description: Text("换个分类看看，或用相机拍摄新内容")
-                        )
-                        .padding(.top, 120)
-                    } else {
-                        gridContent
+                        if model.filteredAssets.isEmpty {
+                            ContentUnavailableView(
+                                "该分类下暂无内容",
+                                systemImage: "photo.on.rectangle",
+                                description: Text("换个分类看看，或用相机拍摄新内容")
+                            )
+                            .padding(.top, 120)
+                        } else {
+                            gridContent(width: proxy.size.width)
+                        }
                     }
+                    .padding(.top, 150)
+                    .padding(.bottom, 24)
                 }
-                .padding(.top, 150)
-                .padding(.bottom, 24)
-            }
-            .ignoresSafeArea(edges: .top)
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .simultaneousGesture(magnifyGesture)
+                .ignoresSafeArea(edges: .top)
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                .simultaneousGesture(magnifyGesture)
 
-            libraryHeader
+                libraryHeader
+            }
         }
         .background(Color.black.ignoresSafeArea())
     }
 
-    // MARK: - 顶部毛玻璃标题栏（图库 / 项目数 / 筛选 / 选择）
+    // MARK: - 顶部毛玻璃标题栏（图库 / 项目数或日期 / 筛选 / 选择）
 
     private var libraryHeader: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -234,10 +262,11 @@ struct LibraryView: View {
                 Text("图库")
                     .font(.system(size: 38, weight: .bold))
                     .foregroundStyle(.white)
-                Text("\(model.filteredAssets.count) 个项目")
+                Text(headerSubtitle)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.92))
-                    .contentTransition(.numericText())
+                    .contentTransition(showsDateSubtitle ? .opacity : .numericText())
+                    .animation(.easeInOut(duration: 0.18), value: headerSubtitle)
             }
 
             Spacer(minLength: 6)
@@ -265,11 +294,52 @@ struct LibraryView: View {
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
+            // 原生照片 App 顶栏：模糊的照片网格 + Liquid Glass，底部柔和过渡而不是硬边
             ZStack {
+                headerBackdrop
                 Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(Color.black.opacity(0.32))
+                LinearGradient(
+                    colors: [Color.black.opacity(0.52), Color.black.opacity(0.26), Color.black.opacity(0.08)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             }
             .ignoresSafeArea(edges: .top)
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.82),
+                        .init(color: .clear, location: 1)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+    }
+
+    private var headerBackdrop: some View {
+        GeometryReader { proxy in
+            if model.filteredAssets.isEmpty {
+                Color.black
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(Array(model.filteredAssets.prefix(4).enumerated()), id: \.element.localIdentifier) { _, asset in
+                        AssetThumbnailView(
+                            asset: asset,
+                            manager: model.imageManager,
+                            showsMediaBadge: false
+                        )
+                        .frame(width: proxy.size.width / 3.2, height: proxy.size.width / 3.2)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scaleEffect(1.7)
+                .blur(radius: 26)
+                .saturation(1.5)
+                .clipped()
+            }
         }
     }
 
@@ -320,28 +390,106 @@ struct LibraryView: View {
     }
 
     private var gridColumns: [GridItem] {
-        let count = min(maxColumns, max(minColumns, columnCount))
-        return Array(repeating: GridItem(.flexible(minimum: 30), spacing: gridSpacing), count: count)
+        let count = effectiveColumnCount
+        return Array(repeating: GridItem(.flexible(minimum: 8), spacing: gridSpacing), count: count)
+    }
+
+    private func cellSide(width: CGFloat) -> CGFloat {
+        let count = CGFloat(effectiveColumnCount)
+        return (width - gridSpacing * (count - 1)) / count
+    }
+
+    private func cellCornerRadius(width: CGFloat) -> CGFloat {
+        // 原生照片 App 的缩略图几乎是直角：仅 1–2pt 的微圆角
+        min(2.0, max(1.0, cellSide(width: width) * 0.018))
+    }
+
+    private func assetCell(_ asset: PHAsset, cellSide: CGFloat, cornerRadius: CGFloat, showsBadges: Bool) -> some View {
+        let isSelected = model.selectedIDs.contains(asset.localIdentifier)
+        let checkSize = min(22.0, max(12.0, cellSide * 0.28))
+        let checkPadding = min(6.0, max(3.0, cellSide * 0.08))
+        return Button {
+            if model.isSelecting {
+                withAnimation(.snappy(duration: 0.2)) {
+                    model.toggleSelection(asset)
+                }
+                Haptics.selection()
+            } else if asset.mediaType == .image {
+                editingAsset = SelectedAsset(asset: asset)
+            } else {
+                videoAsset = SelectedAsset(asset: asset)
+            }
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                AssetThumbnailView(
+                    asset: asset,
+                    manager: model.imageManager,
+                    showsMediaBadge: !model.isSelecting && showsBadges
+                )
+                if model.isSelecting {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: checkSize, weight: .semibold))
+                        .foregroundStyle(isSelected ? Color.yellow : Color.white)
+                        .shadow(color: .black.opacity(0.55), radius: 3)
+                        .padding(checkPadding)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                if !model.isSelecting {
+                    model.toggleSelecting()
+                }
+                if !model.selectedIDs.contains(asset.localIdentifier) {
+                    model.toggleSelection(asset)
+                }
+            } label: {
+                Label("选择", systemImage: "checkmark.circle")
+            }
+            Button {
+                infoAsset = SelectedAsset(asset: asset)
+            } label: {
+                Label("查看信息", systemImage: "info.circle")
+            }
+            Button {
+                Task { await model.toggleFavorite(for: asset) }
+            } label: {
+                Label(asset.isFavorite ? "取消收藏" : "收藏", systemImage: asset.isFavorite ? "heart.slash" : "heart")
+            }
+            Button(role: .destructive) {
+                pendingDelete = SelectedAsset(asset: asset)
+            } label: {
+                Label("删除", systemImage: "trash")
+            }
+        }
     }
 
     @ViewBuilder
-    private var gridContent: some View {
+    private func gridContent(width: CGFloat) -> some View {
+        let side = cellSide(width: width)
+        let radius = cellCornerRadius(width: width)
+        let showsBadges = side >= 62
+
         if scope == .all {
             LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
                 ForEach(model.filteredAssets, id: \.localIdentifier) { asset in
-                    assetCell(asset)
+                    assetCell(asset, cellSide: side, cornerRadius: radius, showsBadges: showsBadges)
                 }
             }
+            .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.85), value: effectiveColumnCount)
         } else {
-            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(spacing: 0) {
                 ForEach(model.groupedAssets(for: scope)) { group in
                     Section {
                         LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
                             ForEach(group.assets, id: \.localIdentifier) { asset in
-                                assetCell(asset)
+                                assetCell(asset, cellSide: side, cornerRadius: radius, showsBadges: showsBadges)
                             }
                         }
                         .padding(.bottom, 14)
+                        .animation(.interactiveSpring(response: 0.24, dampingFraction: 0.85), value: effectiveColumnCount)
                     } header: {
                         sectionHeader(group)
                     }
@@ -372,87 +520,32 @@ struct LibraryView: View {
         }
     }
 
-    /// 双指捏合改变网格密度（3–8 列），与系统照片 App 的网格缩放一致。
+    /// 双指捏合连续缩放网格（3–20 列）；缩到 5 列以内时副标题像原生一样切换为日期。
     private var magnifyGesture: some Gesture {
         MagnifyGesture()
             .onChanged { value in
                 if pinchBaseColumns == nil {
-                    pinchBaseColumns = columnCount
+                    pinchBaseColumns = effectiveColumnCount
+                    lastHapticColumn = effectiveColumnCount
                 }
-                let base = Double(pinchBaseColumns ?? columnCount)
-                let scale = max(Double(value.magnification), 0.05)
+                let base = CGFloat(pinchBaseColumns ?? effectiveColumnCount)
+                let scale = max(CGFloat(value.magnification), 0.05)
                 let target = Int((base / scale).rounded())
                 let clamped = min(maxColumns, max(minColumns, target))
-                if clamped != columnCount {
-                    withAnimation(.snappy(duration: 0.2)) {
+                if clamped != effectiveColumnCount {
+                    withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.85)) {
                         columnCount = clamped
                     }
-                    Haptics.selection()
+                    if clamped != lastHapticColumn {
+                        lastHapticColumn = clamped
+                        Haptics.selection()
+                    }
                 }
             }
             .onEnded { _ in
                 pinchBaseColumns = nil
+                lastHapticColumn = nil
             }
-    }
-
-    private func assetCell(_ asset: PHAsset) -> some View {
-        let isSelected = model.selectedIDs.contains(asset.localIdentifier)
-        return Button {
-            if model.isSelecting {
-                withAnimation(.snappy(duration: 0.2)) {
-                    model.toggleSelection(asset)
-                }
-                Haptics.selection()
-            } else if asset.mediaType == .image {
-                editingAsset = SelectedAsset(asset: asset)
-            } else {
-                videoAsset = SelectedAsset(asset: asset)
-            }
-        } label: {
-            ZStack(alignment: .bottomTrailing) {
-                AssetThumbnailView(
-                    asset: asset,
-                    manager: model.imageManager,
-                    showsMediaBadge: !model.isSelecting
-                )
-                if model.isSelecting {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.yellow : Color.white)
-                        .shadow(color: .black.opacity(0.55), radius: 3)
-                        .padding(6)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button {
-                if !model.isSelecting {
-                    model.toggleSelecting()
-                }
-                if !model.selectedIDs.contains(asset.localIdentifier) {
-                    model.toggleSelection(asset)
-                }
-            } label: {
-                Label("选择", systemImage: "checkmark.circle")
-            }
-            Button {
-                infoAsset = SelectedAsset(asset: asset)
-            } label: {
-                Label("查看信息", systemImage: "info.circle")
-            }
-            Button {
-                Task { await model.toggleFavorite(for: asset) }
-            } label: {
-                Label(asset.isFavorite ? "取消收藏" : "收藏", systemImage: asset.isFavorite ? "heart.slash" : "heart")
-            }
-            Button(role: .destructive) {
-                pendingDelete = SelectedAsset(asset: asset)
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
-        }
     }
 
     private var selectionBar: some View {
