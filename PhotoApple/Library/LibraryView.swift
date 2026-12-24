@@ -25,7 +25,7 @@ struct LibraryView: View {
     private let gridSpacing: CGFloat = 1
     private let minColumns = 3
     private let maxColumns = 20
-    private let dateSubtitleMaxColumns = 5
+    private let dateSubtitleMaxColumns = 4
 
     var body: some View {
         NavigationStack {
