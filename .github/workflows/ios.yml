@@ -148,9 +148,23 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
 
           MEDIA_FILES=("PhotoApple/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
+          # 用系统桌面壁纸生成多张不同旋转的样张，让图库截图能展示完整的多行网格
+          mkdir -p sample-media
+          BASE_IMAGES=()
           while IFS= read -r f; do
-            if [ -n "$f" ]; then MEDIA_FILES+=("$f"); fi
-          done < <(find "/System/Library/Desktop Pictures" -maxdepth 2 -name "*.heic" 2>/dev/null | head -2 || true)
+            if [ -n "$f" ]; then BASE_IMAGES+=("$f"); fi
+          done < <(find "/System/Library/Desktop Pictures" -maxdepth 2 -name "*.heic" 2>/dev/null | head -3 || true)
+          idx=0
+          for base in "${BASE_IMAGES[@]}"; do
+            for deg in 0 90 180 270; do
+              idx=$((idx+1))
+              out="sample-media/sample-${idx}.jpg"
+              if sips -s format jpeg -z 1600 1200 "$base" --out "$out" >/dev/null 2>&1; then
+                if [ "$deg" != "0" ]; then sips -r "$deg" "$out" >/dev/null 2>&1 || true; fi
+                MEDIA_FILES+=("$out")
+              fi
+            done
+          done
           xcrun simctl addmedia "$UDID" "${MEDIA_FILES[@]}" || true
           sleep 2
 
@@ -165,7 +179,7 @@ jobs:
           shoot 01-camera 4
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 02-library 5
+          shoot 02-library 7
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
           shoot 03-editor 7

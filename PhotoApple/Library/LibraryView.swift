@@ -22,7 +22,7 @@ struct LibraryView: View {
     @AppStorage("library.gridColumns") private var columnCount: Int = 3
     @Namespace private var scopeNamespace
 
-    private let gridSpacing: CGFloat = 1.5
+    private let gridSpacing: CGFloat = 3
     private let minColumns = 3
     private let maxColumns = 6
 
@@ -292,7 +292,8 @@ struct LibraryView: View {
                                 assetCell(asset)
                             }
                         }
-                        .padding(.bottom, 20)
+                        .padding(.horizontal, 3)
+                        .padding(.bottom, 18)
                     } header: {
                         sectionHeader(group)
                     }
@@ -300,6 +301,7 @@ struct LibraryView: View {
             }
             .padding(.bottom, 24)
         }
+        .background(Color.black)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .simultaneousGesture(magnifyGesture)
     }
@@ -307,12 +309,12 @@ struct LibraryView: View {
     private func sectionHeader(_ group: AssetDayGroup) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(group.title)
-                .font(.system(size: 21, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(.white)
             Spacer(minLength: 8)
             Text("\(group.assets.count) 项")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.white.opacity(0.45))
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
@@ -321,7 +323,7 @@ struct LibraryView: View {
         .background {
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(Color.black.opacity(0.32))
+                Rectangle().fill(Color.black.opacity(0.3))
             }
         }
     }
@@ -377,6 +379,7 @@ struct LibraryView: View {
                         .padding(6)
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }
         .buttonStyle(.plain)
         .contextMenu {
