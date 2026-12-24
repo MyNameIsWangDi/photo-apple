@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftUI
 
 nonisolated enum ProControl: String, Identifiable {
@@ -23,30 +24,17 @@ struct CameraView: View {
     @State private var focusHideTask: Task<Void, Never>?
     @State private var pinchStartZoom: CGFloat?
     @State private var isPinching = false
-    @State private var showsEVSlider = false
+    @State private var showsToolsSheet = false
     @Namespace private var glassNamespace
     @AppStorage(SettingsKey.showGrid) private var showGrid = false
     @AppStorage(SettingsKey.showLevel) private var showLevel = false
+    @AppStorage(SettingsKey.preferHEIF) private var preferHEIF = true
+
+    private let accent = Color(red: 1.0, green: 0.58, blue: 0.0)
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            viewfinder
-
-            if model.isCameraAvailable && !model.authorizationDenied {
-                focusGestureLayer
-                if showGrid {
-                    GridOverlayView()
-                        .ignoresSafeArea()
-                        .allowsHitTesting(false)
-                }
-                if showLevel, let angle = level.rollAngle {
-                    LevelIndicatorView(angle: angle)
-                        .allowsHitTesting(false)
-                }
-            }
-
-            scrims
 
             overlays
 
@@ -57,6 +45,18 @@ struct CameraView: View {
         }
         .animation(.snappy(duration: 0.2), value: model.countdown)
         .animation(.snappy(duration: 0.15), value: isPinching)
+        .sheet(isPresented: $showsToolsSheet) {
+            CameraToolsSheet(
+                model: model,
+                showGrid: $showGrid,
+                showLevel: $showLevel,
+                activeProControl: $activeProControl
+            )
+            .presentationDetents([.height(318)])
+            .presentationCornerRadius(36)
+            .presentationBackground(.clear)
+            .presentationDragIndicator(.hidden)
+        }
         .preferredColorScheme(.dark)
         .task(id: isActive) {
             guard isActive else {
@@ -71,6 +71,9 @@ struct CameraView: View {
                 // 截图模式 / 单元测试宿主进程不触碰相机权限：
                 // 否则模拟器会留下系统权限弹窗，遮挡后续所有页面截图
                 model.isCameraAvailable = false
+                if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_TOOLS"] == "1" {
+                    showsToolsSheet = true
+                }
                 return
             }
             #endif
@@ -91,12 +94,10 @@ struct CameraView: View {
             if newMode == .video {
                 model.cancelCountdown()
             }
-            showsEVSlider = false
             Haptics.selection()
         }
         .onChange(of: model.isFrontCamera) { _, _ in
             activeProControl = nil
-            showsEVSlider = false
             focusIndicator = nil
         }
         .onDisappear {
@@ -122,39 +123,147 @@ struct CameraView: View {
 
     // MARK: - Viewfinder
 
+    // MARK: - Viewfinder card
+
+    private var viewfinderCard: some View {
+        ZStack {
+            viewfinderContent
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+
+            if model.isCameraAvailable && !model.authorizationDenied {
+                if showGrid {
+                    GridOverlayView()
+                        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        .allowsHitTesting(false)
+                }
+                if showLevel, let angle = level.rollAngle {
+                    LevelIndicatorView(angle: angle)
+                        .allowsHitTesting(false)
+                }
+
+                focusGestureLayer
+
+                if isPinching {
+                    Text(model.zoomLabel(model.zoomFactor))
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .glassEffect(.regular, in: .capsule)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 14)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        .allowsHitTesting(false)
+                }
+
+                if model.isFocusExposureLocked {
+                    Label("AE/AF 已锁定", systemImage: "lock.fill")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .glassEffect(.regular, in: .capsule)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, 14)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .aspectRatio(3.0 / 4.0, contentMode: .fit)
+        .overlay {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(.white.opacity(0.09), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottom) {
+            if model.isCameraAvailable && !model.authorizationDenied {
+                zoomBar
+                    .padding(.bottom, 12)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if model.isCameraAvailable && !model.authorizationDenied {
+                viewfinderSideControls
+                    .padding(.trailing, 12)
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
     @ViewBuilder
-    private var viewfinder: some View {
+    private var viewfinderContent: some View {
         if model.isCameraAvailable && !model.authorizationDenied {
             CameraPreviewView(session: model.engine.session, store: previewStore)
-                .ignoresSafeArea()
         } else {
             LinearGradient(
                 colors: [Color(white: 0.14), Color.black, Color(white: 0.05)],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .ignoresSafeArea()
             .overlay {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     Image(systemName: model.authorizationDenied ? "camera.fill" : "camera.aperture")
-                        .font(.system(size: 46, weight: .thin))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .font(.system(size: 36, weight: .thin))
+                        .foregroundStyle(.white.opacity(0.42))
                     Text(model.authorizationDenied ? "需要相机权限" : "相机预览")
-                        .font(.headline)
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.9))
                     Text(model.authorizationDenied ? "请在系统设置中允许 PhotoApple 访问相机" : "在 iPhone 真机上运行以查看实时取景")
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.55))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(0.5))
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, 26)
                     if model.authorizationDenied {
                         Button("打开系统设置") { model.openSettings() }
+                            .font(.footnote.weight(.semibold))
                             .buttonStyle(.glassProminent)
-                            .tint(.yellow)
-                            .padding(.top, 6)
+                            .tint(accent)
+                            .padding(.top, 4)
                     }
                 }
             }
+        }
+    }
+
+    private var viewfinderSideControls: some View {
+        VStack(spacing: 8) {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) {
+                    model.mode = model.mode == .pro ? .photo : .pro
+                }
+                Haptics.selection()
+            } label: {
+                Text("M")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(model.mode == .pro ? Color.black : Color.white)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(
+                model.mode == .pro ? .regular.tint(accent).interactive() : .regular.interactive(),
+                in: .circle
+            )
+            .accessibilityLabel("专业模式")
+
+            Button {
+                showGrid.toggle()
+                Haptics.selection()
+            } label: {
+                Image(systemName: "circle.grid.3x3.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(showGrid ? Color.black : Color.white)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(
+                showGrid ? .regular.tint(accent).interactive() : .regular.interactive(),
+                in: .circle
+            )
+            .accessibilityLabel("构图网格")
         }
     }
 
@@ -203,7 +312,6 @@ struct CameraView: View {
                 }
             }
         }
-        .ignoresSafeArea()
     }
 
     private func handleTapToFocus(at location: CGPoint) {
@@ -253,156 +361,167 @@ struct CameraView: View {
 
     // MARK: - Overlays
 
-    private var scrims: some View {
-        VStack(spacing: 0) {
-            LinearGradient(
-                colors: [.black.opacity(0.55), .black.opacity(0.18), .clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 150)
-            Spacer(minLength: 0)
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.35), .black.opacity(0.78)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 360)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-
     private var overlays: some View {
         VStack(spacing: 0) {
-            topBar
-            if isPinching {
-                Text(model.zoomLabel(model.zoomFactor))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.top, 56)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                    .allowsHitTesting(false)
-            }
-            if model.isFocusExposureLocked {
-                Label("AE/AF 已锁定", systemImage: "lock.fill")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.top, 8)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
-            }
-            Spacer(minLength: 0)
+            headerBlock
 
-            if model.mode == .pro, model.isCameraAvailable {
-                proPanel
-            } else if showsEVSlider, model.isCameraAvailable, !model.authorizationDenied {
-                evSliderRow
-                    .padding(.bottom, 10)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
+            viewfinderCard
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if model.isCameraAvailable && !model.authorizationDenied {
-                zoomBar
-            }
+            proStrip
 
             bottomControls
         }
-        .padding(.horizontal, 16)
         .padding(.top, 4)
-        .padding(.bottom, 4)
+        .padding(.bottom, 2)
     }
 
-    private var topBar: some View {
-        ZStack {
-            HStack(spacing: 8) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        GlassIconButton(
-                            systemName: model.flashMode.symbol,
-                            size: 42,
-                            isActive: model.flashMode != .off,
-                            action: { model.cycleFlash() }
-                        )
-                        .accessibilityLabel("闪光灯")
+    // MARK: - Header（顶部圆形按钮 / 5 项快捷参数 / 页面指示）
 
-                        if model.mode != .video {
-                            GlassIconButton(
-                                systemName: "timer",
-                                size: 42,
-                                isActive: model.timer != .off,
-                                action: { model.cycleTimer() }
-                            )
-                            .disabled(model.countdown > 0)
-                            .opacity(model.countdown > 0 ? 0.4 : 1)
-                            .accessibilityLabel(model.timer == .off ? "定时拍摄：关闭" : "定时拍摄：\(model.timer.title)")
+    private var headerBlock: some View {
+        VStack(spacing: 7) {
+            ZStack {
+                HStack {
+                    GlassIconButton(
+                        systemName: "safari",
+                        size: 44,
+                        tint: accent,
+                        isActive: showLevel,
+                        action: {
+                            showLevel.toggle()
+                            Haptics.selection()
                         }
+                    )
+                    .accessibilityLabel("水平仪")
+
+                    Spacer()
+
+                    if model.isRecording {
+                        recordingIndicator
                     }
+
+                    Spacer()
+
+                    Button {
+                        showsToolsSheet = true
+                        Haptics.selection()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(.black)
+                            .frame(width: 66, height: 40)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .background(.white, in: Capsule(style: .continuous))
+                    .accessibilityLabel("拍摄工具")
                 }
+                .padding(.horizontal, 16)
+            }
+            .frame(height: 44)
 
-                Spacer()
+            quickSettingsRow
+                .padding(.horizontal, 24)
 
-                if model.mode != .pro, model.isCameraAvailable, !model.authorizationDenied {
-                    evToggleButton
-                }
+            pageIndicators
+        }
+        .padding(.bottom, 8)
+    }
 
+    private var quickSettingsRow: some View {
+        HStack(spacing: 0) {
+            Group {
                 if model.supportsProRAW {
-                    rawButton
+                    Button {
+                        model.toggleProRAW()
+                        Haptics.selection()
+                    } label: {
+                        formatQuickText
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("RAW 格式")
+                } else {
+                    formatQuickText
                 }
             }
+            .frame(maxWidth: .infinity)
 
-            if model.isRecording {
-                recordingIndicator
+            Text("4:3")
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("画幅 4:3")
+
+            Button {
+                model.cycleFlash()
+                Haptics.selection()
+            } label: {
+                Image(systemName: model.flashMode.symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(model.flashMode == .off ? Color.white.opacity(0.9) : accent)
+                    .frame(width: 40, height: 28)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("闪光灯")
+
+            Button {
+                model.cycleTimer()
+                Haptics.selection()
+            } label: {
+                Image(systemName: "timer")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(model.timer == .off ? Color.white.opacity(0.9) : accent)
+                    .frame(width: 40, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .disabled(model.mode == .video || model.countdown > 0)
+            .opacity(model.mode == .video ? 0.35 : 1)
+            .accessibilityLabel(model.timer == .off ? "定时拍摄：关闭" : "定时拍摄：\(model.timer.title)")
+
+            Button {
+                withAnimation(.snappy(duration: 0.25)) {
+                    model.mode = model.mode == .pro ? .photo : .pro
+                }
+                Haptics.selection()
+            } label: {
+                Image(systemName: "camera.aperture")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(model.mode == .pro ? accent : Color.white.opacity(0.9))
+                    .frame(width: 40, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("专业模式")
         }
-        .frame(minHeight: 42)
+        .frame(height: 30)
     }
 
-    private var evToggleButton: some View {
-        Button {
-            withAnimation(.snappy(duration: 0.22)) {
-                showsEVSlider.toggle()
-            }
-        } label: {
-            Text(model.exposureBias == 0 ? "EV" : model.exposureBiasText)
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(showsEVSlider ? Color.black : Color.white)
-                .padding(.horizontal, 10)
-                .frame(height: 42)
-                .contentShape(.capsule)
+    private var formatQuickText: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 1) {
+            Text(model.isProRAWEnabled ? "RAW" : (preferHEIF ? "HEIF" : "JPG"))
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+            Text("12")
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .baselineOffset(-3)
         }
-        .buttonStyle(.plain)
-        .glassEffect(
-            showsEVSlider ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-            in: .capsule
-        )
-        .accessibilityLabel("曝光补偿")
+        .foregroundStyle(model.isProRAWEnabled ? accent : Color.white.opacity(0.9))
     }
 
-    private var rawButton: some View {
-        Button {
-            model.toggleProRAW()
-        } label: {
-            Text("RAW")
-                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                .foregroundStyle(model.isProRAWEnabled ? Color.black : Color.white)
-                .frame(width: 42, height: 42)
-                .contentShape(Circle())
+    private var pageIndicators: some View {
+        HStack(spacing: 4) {
+            Capsule()
+                .fill(.white.opacity(model.mode == .video ? 0.3 : 0.9))
+                .frame(width: 18, height: 4)
+            Capsule()
+                .fill(.white.opacity(model.mode == .video ? 0.9 : 0.3))
+                .frame(width: 18, height: 4)
         }
-        .buttonStyle(.plain)
-        .glassEffect(
-            model.isProRAWEnabled ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-            in: .circle
-        )
-        .accessibilityLabel("ProRAW")
     }
 
     private var recordingIndicator: some View {
@@ -420,7 +539,155 @@ struct CameraView: View {
         .glassEffect(.regular, in: .capsule)
     }
 
-    // MARK: - Exposure compensation
+    // MARK: - Pro strip（专业参数圆钮行）
+
+    private var proStrip: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                proDialButton
+                Spacer(minLength: 0)
+                proTextCircle(title: "ISO", isActive: activeProControl == .iso) {
+                    guard model.supportsManualExposure else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if !model.manualExposureEnabled {
+                            model.setManualExposureEnabled(true)
+                        }
+                        activeProControl = activeProControl == .iso ? nil : .iso
+                    }
+                }
+                Spacer(minLength: 0)
+                proIconCircle(systemName: "plusminus", title: "EV", isActive: activeProControl == .ev) {
+                    withAnimation(.snappy(duration: 0.25)) {
+                        activeProControl = activeProControl == .ev ? nil : .ev
+                    }
+                }
+                Spacer(minLength: 0)
+                proIconCircle(systemName: "viewfinder", title: "对焦", isActive: activeProControl == .focus) {
+                    guard model.supportsManualFocus else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if activeProControl == .focus {
+                            activeProControl = nil
+                        } else {
+                            if !model.manualFocusEnabled {
+                                model.setManualFocusEnabled(true)
+                            }
+                            activeProControl = .focus
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                proIconCircle(systemName: "thermometer.medium", title: "色温", isActive: activeProControl == .whiteBalance) {
+                    guard model.supportsManualWhiteBalance else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if activeProControl == .whiteBalance {
+                            activeProControl = nil
+                        } else {
+                            if !model.manualWhiteBalanceEnabled {
+                                model.setManualWhiteBalanceEnabled(true)
+                            }
+                            activeProControl = .whiteBalance
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                proIconCircle(systemName: "camera.shutter.button", title: "快门", isActive: activeProControl == .shutter) {
+                    guard model.supportsManualExposure else { return }
+                    withAnimation(.snappy(duration: 0.25)) {
+                        if !model.manualExposureEnabled {
+                            model.setManualExposureEnabled(true)
+                        }
+                        activeProControl = activeProControl == .shutter ? nil : .shutter
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+
+            if let control = activeProControl {
+                proSliderRow(for: control)
+                    .padding(.horizontal, 16)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .animation(.snappy(duration: 0.25), value: activeProControl)
+        .animation(.snappy(duration: 0.25), value: model.manualExposureEnabled)
+    }
+
+    private var proDialButton: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) {
+                if model.manualExposureEnabled {
+                    model.setManualExposureEnabled(false)
+                    if activeProControl == .iso || activeProControl == .shutter {
+                        activeProControl = nil
+                    }
+                } else {
+                    model.setManualExposureEnabled(true)
+                }
+            }
+            Haptics.selection()
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "camera.metering.center.weighted")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(model.manualExposureEnabled ? Color.black : Color.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .glassEffect(
+                        model.manualExposureEnabled ? .regular.tint(accent).interactive() : .regular.interactive(),
+                        in: .circle
+                    )
+                Text(model.manualExposureEnabled ? "手动" : "自动")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(model.manualExposureEnabled ? accent : Color.white.opacity(0.62))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(model.manualExposureEnabled ? "关闭手动曝光" : "开启手动曝光")
+    }
+
+    private func proTextCircle(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .foregroundStyle(isActive ? Color.black : Color.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .glassEffect(
+                        isActive ? .regular.tint(accent).interactive() : .regular.interactive(),
+                        in: .circle
+                    )
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isActive ? accent : Color.white.opacity(0.62))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    private func proIconCircle(systemName: String, title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: systemName)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(isActive ? Color.black : Color.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .glassEffect(
+                        isActive ? .regular.tint(accent).interactive() : .regular.interactive(),
+                        in: .circle
+                    )
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isActive ? accent : Color.white.opacity(0.62))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
 
     private var evSliderRow: some View {
         HStack(spacing: 10) {
@@ -708,88 +975,114 @@ struct CameraView: View {
     // MARK: - Zoom
 
     private var zoomBar: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(model.zoomPresets, id: \.self) { preset in
-                let isSelected = model.zoomFactor == preset
+                let isSelected = abs(model.zoomFactor - preset) < 0.01
                 Button {
                     model.setZoom(preset)
+                    Haptics.selection()
                 } label: {
                     Text(model.zoomLabel(preset))
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: isSelected ? .bold : .semibold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.92))
-                        .frame(minWidth: 44, minHeight: 34)
-                        .padding(.horizontal, 2)
+                        .foregroundStyle(isSelected ? accent : Color.white.opacity(0.9))
+                        .frame(width: 42, height: 30)
                         .background {
                             if isSelected {
-                                Capsule(style: .continuous)
-                                    .fill(Color.yellow)
-                                    .matchedGeometryEffect(id: "zoom-selection", in: glassNamespace)
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(.white.opacity(0.15))
                             }
                         }
-                        .contentShape(.capsule)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("变焦 \(model.zoomLabel(preset))")
             }
         }
         .padding(3)
-        .glassEffect(.regular, in: .capsule)
-        .padding(.bottom, 12)
-    }
-
-    // MARK: - Bottom controls
-
-    private var bottomControls: some View {
-        VStack(spacing: 12) {
-            modePicker
-
-            HStack {
-                lastThumbnailButton
-
-                Spacer()
-
-                shutterButton
-
-                Spacer()
-
-                GlassIconButton(systemName: "camera.rotate", size: 48) {
-                    model.switchCamera()
-                }
-                .accessibilityLabel("切换镜头")
+        .background {
+            ZStack {
+                Capsule(style: .continuous).fill(.ultraThinMaterial)
+                Capsule(style: .continuous).fill(Color.black.opacity(0.28))
             }
-            .padding(.horizontal, 12)
+        }
+        .overlay {
+            Capsule(style: .continuous).stroke(.white.opacity(0.1), lineWidth: 0.5)
         }
     }
 
-    private var modePicker: some View {
-        HStack(spacing: 2) {
+    // MARK: - Bottom dock（图库 / 工具 / 快门 / 模式 / 翻转）
+
+    private var bottomControls: some View {
+        HStack(alignment: .center, spacing: 0) {
+            lastThumbnailButton
+            Spacer(minLength: 0)
+            toolsButton
+            Spacer(minLength: 0)
+            shutterButton
+            Spacer(minLength: 0)
+            modeMenuButton
+            Spacer(minLength: 0)
+            flipButton
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+
+    private var toolsButton: some View {
+        Button {
+            showsToolsSheet = true
+            Haptics.selection()
+        } label: {
+            Image(systemName: "camera")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 50, height: 50)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("拍摄工具")
+    }
+
+    private var modeMenuButton: some View {
+        Menu {
             ForEach(CaptureMode.allCases) { mode in
-                let isSelected = model.mode == mode
                 Button {
                     withAnimation(.snappy(duration: 0.28)) {
                         model.mode = mode
                     }
                 } label: {
-                    Text(mode.title)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.9))
-                        .frame(width: 74, height: 38)
-                        .background {
-                            if isSelected {
-                                Capsule(style: .continuous)
-                                    .fill(Color.yellow)
-                                    .matchedGeometryEffect(id: "mode-selection", in: glassNamespace)
-                            }
-                        }
-                        .contentShape(.capsule)
+                    if model.mode == mode {
+                        Label(mode.title, systemImage: "checkmark")
+                    } else {
+                        Text(mode.title)
+                    }
                 }
-                .buttonStyle(.plain)
-                .disabled(model.isRecording || model.countdown > 0)
             }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "circle.hexagongrid.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text(model.mode.title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.86))
+            }
+            .frame(width: 58, height: 62)
+            .contentShape(Rectangle())
         }
-        .padding(3)
-        .glassEffect(.regular, in: .capsule)
+        .disabled(model.isRecording || model.countdown > 0)
+        .accessibilityLabel("拍摄模式：\(model.mode.title)")
+    }
+
+    private var flipButton: some View {
+        GlassIconButton(systemName: "camera.rotate", size: 50) {
+            model.switchCamera()
+            Haptics.selection()
+        }
+        .accessibilityLabel("切换镜头")
     }
 
     private var lastThumbnailButton: some View {
@@ -801,11 +1094,11 @@ struct CameraView: View {
                         .scaledToFill()
                 } else {
                     Image(systemName: "photo.on.rectangle")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.9))
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 52, height: 52)
             .clipShape(Circle())
             .contentShape(Circle())
         }
@@ -820,32 +1113,32 @@ struct CameraView: View {
         } label: {
             ZStack {
                 Circle()
-                    .stroke(.white.opacity(0.95), lineWidth: 4)
-                    .frame(width: 72, height: 72)
+                    .stroke(.white.opacity(0.95), lineWidth: 5)
+                    .frame(width: 84, height: 84)
 
                 if model.countdown > 0 {
                     Text("\(model.countdown)")
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
-                        .foregroundStyle(.yellow)
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .foregroundStyle(accent)
                         .contentTransition(.numericText())
-                        .frame(width: 58, height: 58)
+                        .frame(width: 68, height: 68)
                         .background(.white.opacity(0.14), in: Circle())
                 } else if model.mode == .video && model.isRecording {
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 7)
                         .fill(.red)
-                        .frame(width: 28, height: 28)
+                        .frame(width: 30, height: 30)
                 } else if model.isCapturing {
                     ProgressView()
                         .tint(.black)
-                        .frame(width: 58, height: 58)
+                        .frame(width: 68, height: 68)
                         .background(.white.opacity(0.9), in: Circle())
                 } else {
                     Circle()
                         .fill(model.mode == .video ? Color.red : Color.white)
-                        .frame(width: 58, height: 58)
+                        .frame(width: 68, height: 68)
                 }
             }
-            .frame(width: 82, height: 82)
+            .frame(width: 92, height: 92)
             .contentShape(Circle())
             .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
         }
@@ -951,5 +1244,117 @@ struct LevelIndicatorView: View {
             }
         }
         .shadow(color: .black.opacity(0.35), radius: 2)
+    }
+}
+// MARK: - Camera tools sheet（拍摄工具底部面板）
+
+struct CameraToolsSheet: View {
+    @Bindable var model: CameraModel
+    @Binding var showGrid: Bool
+    @Binding var showLevel: Bool
+    @Binding var activeProControl: ProControl?
+    @Environment(\.dismiss) private var dismiss
+
+    private let accent = Color(red: 1.0, green: 0.58, blue: 0.0)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 18) {
+            toolButton(title: "网格", systemName: "grid", isActive: showGrid) {
+                showGrid.toggle()
+                Haptics.selection()
+            }
+            toolButton(title: "水平仪", systemName: "level", isActive: showLevel) {
+                showLevel.toggle()
+                Haptics.selection()
+            }
+            toolButton(title: "倒计时", systemName: "timer", isActive: model.timer != .off) {
+                model.cycleTimer()
+                Haptics.selection()
+            }
+            toolButton(title: "闪光灯", systemName: model.flashMode.symbol, isActive: model.flashMode != .off) {
+                model.cycleFlash()
+                Haptics.selection()
+            }
+            toolButton(title: "曝光", systemName: "plusminus", isActive: activeProControl == .ev) {
+                activeProControl = activeProControl == .ev ? nil : .ev
+                dismiss()
+            }
+            toolButton(
+                title: "RAW",
+                systemName: "r.circle",
+                isActive: model.isProRAWEnabled,
+                isEnabled: model.supportsProRAW
+            ) {
+                model.toggleProRAW()
+                Haptics.selection()
+            }
+            toolButton(title: "专业模式", systemName: "camera.aperture", isActive: model.mode == .pro) {
+                withAnimation(.snappy(duration: 0.28)) {
+                    model.mode = model.mode == .pro ? .photo : .pro
+                }
+                dismiss()
+            }
+            toolButton(title: "翻转镜头", systemName: "camera.rotate", isActive: false) {
+                model.switchCamera()
+                Haptics.selection()
+                dismiss()
+            }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 30)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(Color.black.opacity(0.6))
+            }
+            .ignoresSafeArea()
+        }
+        .overlay {
+            UnevenRoundedRectangle(
+                topLeadingRadius: 36,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 36,
+                style: .continuous
+            )
+            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func toolButton(
+        title: String,
+        systemName: String,
+        isActive: Bool,
+        isEnabled: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: systemName)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(isActive ? accent : Color.white)
+                    .frame(width: 48, height: 48)
+                    .background(Color.white.opacity(isActive ? 0.14 : 0.08), in: Circle())
+                    .overlay {
+                        Circle().stroke(isActive ? accent.opacity(0.8) : Color.white.opacity(0.08), lineWidth: 1)
+                    }
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isActive ? accent : Color.white.opacity(0.9))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.35)
+        .accessibilityLabel(title)
     }
 }
