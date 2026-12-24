@@ -19,12 +19,11 @@ struct LibraryView: View {
     // 苹果原生照片 App 风格的浏览状态
     @State private var scope: LibraryScope = .all
     @State private var pinchBaseColumns: Int?
-    @AppStorage("library.gridColumns") private var columnCount: Int = 3
-    @Namespace private var scopeNamespace
+    @AppStorage("library.gridColumns") private var columnCount: Int = 5
 
-    private let gridSpacing: CGFloat = 3
+    private let gridSpacing: CGFloat = 2
     private let minColumns = 3
-    private let maxColumns = 6
+    private let maxColumns = 8
 
     var body: some View {
         NavigationStack {
@@ -34,44 +33,7 @@ struct LibraryView: View {
                         selectionBar
                     }
                 }
-                .navigationTitle("图库")
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        if model.accessState == .authorized || model.accessState == .limited {
-                            Button(model.isSelecting ? "完成" : "选择") {
-                                withAnimation(.snappy(duration: 0.25)) {
-                                    model.toggleSelecting()
-                                }
-                            }
-                        }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if model.isSelecting {
-                            Button(model.allSelected ? "取消全选" : "全选") {
-                                withAnimation(.snappy(duration: 0.25)) {
-                                    model.toggleSelectAll()
-                                }
-                            }
-                        } else {
-                            Menu {
-                                Picker("筛选", selection: filterBinding) {
-                                    ForEach(LibraryFilter.allCases) { filter in
-                                        Label(filter.title, systemImage: filter.systemImage).tag(filter)
-                                    }
-                                }
-                                Divider()
-                                Button {
-                                    Task { await model.refresh() }
-                                } label: {
-                                    Label("刷新图库", systemImage: "arrow.clockwise")
-                                }
-                            } label: {
-                                Image(systemName: "ellipsis")
-                            }
-                            .accessibilityLabel("筛选与刷新")
-                        }
-                    }
-                }
+                .toolbar(.hidden, for: .navigationBar)
         }
         .preferredColorScheme(.dark)
         .task(id: isActive) {
@@ -218,63 +180,143 @@ struct LibraryView: View {
         }
     }
 
+    private var scopeBinding: Binding<LibraryScope> {
+        Binding(
+            get: { scope },
+            set: { newValue in
+                guard scope != newValue else { return }
+                Haptics.selection()
+                withAnimation(.snappy(duration: 0.25)) {
+                    scope = newValue
+                }
+            }
+        )
+    }
+
     private var libraryBody: some View {
-        VStack(spacing: 0) {
-            scopePicker
-                .padding(.top, 2)
-                .padding(.bottom, 10)
+        ZStack(alignment: .top) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    if model.accessState == .limited {
+                        limitedBanner
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
+                    }
 
-            if model.accessState == .limited {
-                limitedBanner
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    if model.filteredAssets.isEmpty {
+                        ContentUnavailableView(
+                            "该分类下暂无内容",
+                            systemImage: "photo.on.rectangle",
+                            description: Text("换个分类看看，或用相机拍摄新内容")
+                        )
+                        .padding(.top, 120)
+                    } else {
+                        gridContent
+                    }
+                }
+                .padding(.top, 150)
+                .padding(.bottom, 24)
+            }
+            .ignoresSafeArea(edges: .top)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .simultaneousGesture(magnifyGesture)
+
+            libraryHeader
+        }
+        .background(Color.black.ignoresSafeArea())
+    }
+
+    // MARK: - 顶部毛玻璃标题栏（图库 / 项目数 / 筛选 / 选择）
+
+    private var libraryHeader: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("图库")
+                    .font(.system(size: 38, weight: .bold))
+                    .foregroundStyle(.white)
+                Text("\(model.filteredAssets.count) 个项目")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .contentTransition(.numericText())
             }
 
-            if model.filteredAssets.isEmpty {
-                ContentUnavailableView(
-                    "该分类下暂无内容",
-                    systemImage: "photo.on.rectangle",
-                    description: Text("换个分类看看，或用相机拍摄新内容")
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                grid
+            Spacer(minLength: 6)
+
+            HStack(spacing: 8) {
+                if model.isSelecting {
+                    headerPill(model.allSelected ? "取消全选" : "全选") {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            model.toggleSelectAll()
+                        }
+                    }
+                } else {
+                    filterMenu
+                }
+
+                headerPill(model.isSelecting ? "完成" : "选择") {
+                    withAnimation(.snappy(duration: 0.25)) {
+                        model.toggleSelecting()
+                    }
+                }
             }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Rectangle().fill(Color.black.opacity(0.32))
+            }
+            .ignoresSafeArea(edges: .top)
         }
     }
 
-    // MARK: - 年 / 月 / 全部照片
-
-    private var scopePicker: some View {
-        HStack(spacing: 2) {
-            ForEach(LibraryScope.allCases) { item in
-                let isSelected = scope == item
-                Button {
-                    guard scope != item else { return }
-                    Haptics.selection()
-                    withAnimation(.snappy(duration: 0.28)) {
-                        scope = item
+    private var filterMenu: some View {
+        Menu {
+            Section("浏览") {
+                Picker("浏览", selection: scopeBinding) {
+                    ForEach(LibraryScope.allCases) { item in
+                        Text(item.title).tag(item)
                     }
-                } label: {
-                    Text(item.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.9))
-                        .padding(.horizontal, item == .all ? 14 : 16)
-                        .frame(height: 34)
-                        .background {
-                            if isSelected {
-                                Capsule(style: .continuous)
-                                    .fill(Color.yellow)
-                                    .matchedGeometryEffect(id: "library-scope", in: scopeNamespace)
-                            }
-                        }
-                        .contentShape(.capsule)
                 }
-                .buttonStyle(.plain)
             }
+            Section("筛选") {
+                Picker("筛选", selection: filterBinding) {
+                    ForEach(LibraryFilter.allCases) { filter in
+                        Label(filter.title, systemImage: filter.systemImage).tag(filter)
+                    }
+                }
+            }
+            Divider()
+            Button {
+                Task { await model.refresh() }
+            } label: {
+                Label("刷新图库", systemImage: "arrow.clockwise")
+            }
+        } label: {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
         }
-        .padding(3)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("浏览与筛选")
+    }
+
+    private func headerPill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 
     private var gridColumns: [GridItem] {
@@ -282,8 +324,15 @@ struct LibraryView: View {
         return Array(repeating: GridItem(.flexible(minimum: 30), spacing: gridSpacing), count: count)
     }
 
-    private var grid: some View {
-        ScrollView {
+    @ViewBuilder
+    private var gridContent: some View {
+        if scope == .all {
+            LazyVGrid(columns: gridColumns, spacing: gridSpacing) {
+                ForEach(model.filteredAssets, id: \.localIdentifier) { asset in
+                    assetCell(asset)
+                }
+            }
+        } else {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                 ForEach(model.groupedAssets(for: scope)) { group in
                     Section {
@@ -292,18 +341,13 @@ struct LibraryView: View {
                                 assetCell(asset)
                             }
                         }
-                        .padding(.horizontal, 3)
-                        .padding(.bottom, 18)
+                        .padding(.bottom, 14)
                     } header: {
                         sectionHeader(group)
                     }
                 }
             }
-            .padding(.bottom, 24)
         }
-        .background(Color.black)
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .simultaneousGesture(magnifyGesture)
     }
 
     private func sectionHeader(_ group: AssetDayGroup) -> some View {
@@ -328,7 +372,7 @@ struct LibraryView: View {
         }
     }
 
-    /// 双指捏合改变网格密度（3–6 列），与系统照片 App 的网格缩放一致。
+    /// 双指捏合改变网格密度（3–8 列），与系统照片 App 的网格缩放一致。
     private var magnifyGesture: some Gesture {
         MagnifyGesture()
             .onChanged { value in
@@ -379,7 +423,7 @@ struct LibraryView: View {
                         .padding(6)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         }
         .buttonStyle(.plain)
         .contextMenu {
