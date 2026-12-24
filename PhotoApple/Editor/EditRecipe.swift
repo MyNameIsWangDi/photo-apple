@@ -2,6 +2,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
 import ImageIO
+import UIKit
 
 /// 可调参数列表，同时负责每个参数的取值范围、默认值与显示格式。
 nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
@@ -120,6 +121,68 @@ nonisolated enum CropAspect: String, CaseIterable, Identifiable, Codable, Sendab
     }
 }
 
+/// 水印边框样式。
+nonisolated enum WatermarkFrameStyle: String, CaseIterable, Identifiable, Codable, Sendable {
+    case none
+    case white
+    case black
+    case polaroid
+    case film
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return "无"
+        case .white: return "白边"
+        case .black: return "黑边"
+        case .polaroid: return "拍立得"
+        case .film: return "胶片"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .none: return "不添加画框"
+        case .white: return "画廊白边 · 居中签名"
+        case .black: return "经典黑边 · 白字签名"
+        case .polaroid: return "米白宽底 · 双行题字"
+        case .film: return "窄边胶片 · 等宽编号"
+        }
+    }
+}
+
+/// 水印在画框底部的对齐方式。
+nonisolated enum WatermarkAlignment: String, CaseIterable, Identifiable, Codable, Sendable {
+    case left
+    case center
+    case right
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .left: return "居左"
+        case .center: return "居中"
+        case .right: return "居右"
+        }
+    }
+}
+
+/// 照片水印与画框参数，附加在编辑流程最后一步（滤镜与裁剪之后）。
+nonisolated struct WatermarkSettings: Codable, Equatable, Sendable {
+    var style: WatermarkFrameStyle = .none
+    var text: String = "PhotoApple"
+    var showDate: Bool = true
+    var alignment: WatermarkAlignment = .center
+    /// 边框粗细：相对照片短边的比例（0.03...0.12）。
+    var borderWidth: Double = 0.06
+    /// 水印字号：相对照片短边的比例（0.018...0.06）。
+    var fontSize: Double = 0.032
+
+    var isEnabled: Bool { style != .none }
+}
+
 /// 非破坏性编辑配方：只保存参数，原图始终保留。
 nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var exposure: Double = 0        // EV, -2...2
@@ -136,11 +199,15 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var cropAspect: CropAspect = .original
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
+    var watermark = WatermarkSettings()
 
     /// 是否进行了裁剪、旋转或镜像。
     var hasCropOrRotation: Bool {
         cropAspect != .original || rotateQuarterTurns % 4 != 0 || flipHorizontal
     }
+
+    /// 是否添加了水印边框。
+    var hasWatermark: Bool { watermark.isEnabled }
 
     var isIdentity: Bool {
         exposure == 0
@@ -155,6 +222,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && vignette == 0
             && grain == 0
             && !hasCropOrRotation
+            && !hasWatermark
     }
 
     func value(for tool: EditTool) -> Double {

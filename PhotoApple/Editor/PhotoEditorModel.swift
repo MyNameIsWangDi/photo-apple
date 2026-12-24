@@ -35,6 +35,7 @@ final class PhotoEditorModel {
     private var undoStack: [EditRecipe] = []
     private var redoStack: [EditRecipe] = []
     private var sliderBaseline: EditRecipe?
+    private var watermarkBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -106,8 +107,49 @@ final class PhotoEditorModel {
             target.cropAspect = recipe.cropAspect
             target.rotateQuarterTurns = recipe.rotateQuarterTurns
             target.flipHorizontal = recipe.flipHorizontal
+            target.watermark = recipe.watermark
         }
         applyRecipe(target, preset: preset)
+    }
+
+    // MARK: - Watermark & frame
+
+    /// 打开水印面板时记录基准，整段编辑合并为一条撤销记录。
+    func beginWatermarkEditing() {
+        watermarkBaseline = recipe
+        sliderBaseline = nil
+    }
+
+    func endWatermarkEditing() {
+        guard let baseline = watermarkBaseline else { return }
+        watermarkBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    /// 取消本次水印编辑，回退到打开面板前的状态。
+    func cancelWatermarkEditing() {
+        guard let baseline = watermarkBaseline else { return }
+        watermarkBaseline = nil
+        activePreset = nil
+        recipe = baseline
+        rerender()
+    }
+
+    /// 实时更新水印参数并重绘预览；是否写入撤销历史由面板开关统一处理。
+    func updateWatermark(_ settings: WatermarkSettings) {
+        guard recipe.watermark != settings else { return }
+        var updated = recipe
+        updated.watermark = settings
+        activePreset = nil
+        recipe = updated
+        rerender()
+    }
+
+    /// 快速切换边框样式（供面板样式胶囊使用）。
+    func setWatermarkStyle(_ style: WatermarkFrameStyle) {
+        var settings = recipe.watermark
+        settings.style = style
+        updateWatermark(settings)
     }
 
     // MARK: - Crop & rotate
@@ -188,6 +230,7 @@ final class PhotoEditorModel {
         recipe = previous
         activePreset = nil
         sliderBaseline = nil
+        watermarkBaseline = nil
         rerender()
     }
 
@@ -197,6 +240,7 @@ final class PhotoEditorModel {
         recipe = next
         activePreset = nil
         sliderBaseline = nil
+        watermarkBaseline = nil
         rerender()
     }
 
@@ -247,8 +291,17 @@ final class PhotoEditorModel {
         }
         let output = recipe.apply(to: source)
         if let cgImage = ciContext.createCGImage(output, from: output.extent) {
-            previewImage = UIImage(cgImage: cgImage)
+            let baseImage = UIImage(cgImage: cgImage)
             analysis = ImageStatistics.analyze(cgImage) ?? sourceAnalysis
+            if recipe.watermark.isEnabled {
+                previewImage = WatermarkComposer.render(
+                    baseImage,
+                    settings: recipe.watermark,
+                    date: asset.creationDate ?? Date()
+                )
+            } else {
+                previewImage = baseImage
+            }
         }
     }
 
@@ -285,7 +338,24 @@ final class PhotoEditorModel {
         output = output.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
-        guard let data = ciContext.jpegRepresentation(of: output, colorSpace: colorSpace, options: [:]) else {
+        let data: Data?
+        if recipe.watermark.isEnabled {
+            // 水印与画框需要按像素绘制文字：先渲染滤镜结果，再由合成器统一加框并编码 JPEG。
+            if let baseCG = ciContext.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: colorSpace) {
+                let composed = WatermarkComposer.render(
+                    UIImage(cgImage: baseCG),
+                    settings: recipe.watermark,
+                    date: asset.creationDate ?? Date()
+                )
+                data = composed.jpegData(compressionQuality: 0.95)
+            } else {
+                data = nil
+            }
+        } else {
+            data = ciContext.jpegRepresentation(of: output, colorSpace: colorSpace, options: [:])
+        }
+
+        guard let data else {
             errorMessage = "导出图片失败"
             return
         }

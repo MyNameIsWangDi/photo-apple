@@ -11,7 +11,7 @@ struct LibraryView: View {
     var isActive: Bool = true
     @State private var model = PhotoLibraryModel()
     @State private var editingAsset: SelectedAsset?
-    @State private var videoAsset: SelectedAsset?
+    @State private var previewAsset: SelectedAsset?
     @State private var pendingDelete: SelectedAsset?
     @State private var infoAsset: SelectedAsset?
     @State private var pendingBatchDelete = false
@@ -46,6 +46,7 @@ struct LibraryView: View {
             #endif
             await model.refresh()
             #if DEBUG
+            await openPreviewForScreenshotIfNeeded()
             await openEditorForScreenshotIfNeeded()
             #endif
         }
@@ -58,7 +59,7 @@ struct LibraryView: View {
                 Task { await model.refresh() }
             }
         }
-        .onChange(of: videoAsset?.id) { _, newValue in
+        .onChange(of: previewAsset?.id) { _, newValue in
             if newValue == nil {
                 Task { await model.refresh() }
             }
@@ -66,8 +67,8 @@ struct LibraryView: View {
         .fullScreenCover(item: $editingAsset) { selection in
             PhotoEditorView(asset: selection.asset)
         }
-        .fullScreenCover(item: $videoAsset) { selection in
-            VideoPlayerView(asset: selection.asset)
+        .fullScreenCover(item: $previewAsset) { selection in
+            AssetPreviewView(asset: selection.asset)
         }
         .sheet(item: $infoAsset) { selection in
             AssetInfoView(asset: selection.asset)
@@ -133,6 +134,20 @@ struct LibraryView: View {
             if editingAsset != nil { return }
             if let asset = model.filteredAssets.first(where: { $0.mediaType == .image }) {
                 editingAsset = SelectedAsset(asset: asset)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+    }
+
+    /// CI 截图场景：自动打开第一张照片的预览页，验证「点击即预览」流程。
+    @MainActor
+    private func openPreviewForScreenshotIfNeeded() async {
+        guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_PREVIEW"] == "1" else { return }
+        for _ in 0..<25 {
+            if previewAsset != nil { return }
+            if let asset = model.filteredAssets.first(where: { $0.mediaType == .image }) {
+                previewAsset = SelectedAsset(asset: asset)
                 return
             }
             try? await Task.sleep(for: .milliseconds(400))
@@ -414,10 +429,9 @@ struct LibraryView: View {
                     model.toggleSelection(asset)
                 }
                 Haptics.selection()
-            } else if asset.mediaType == .image {
-                editingAsset = SelectedAsset(asset: asset)
             } else {
-                videoAsset = SelectedAsset(asset: asset)
+                // 点击任意照片、实况照片或视频都先进入预览，需要修改时再从预览页进入编辑
+                previewAsset = SelectedAsset(asset: asset)
             }
         } label: {
             ZStack(alignment: .bottomTrailing) {

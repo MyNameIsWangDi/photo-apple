@@ -6,6 +6,7 @@ struct PhotoEditorView: View {
 
     @State private var model: PhotoEditorModel
     @State private var showCropSheet = false
+    @State private var showWatermarkSheet = false
     @Environment(\.dismiss) private var dismiss
 
     init(asset: PHAsset) {
@@ -58,6 +59,15 @@ struct PhotoEditorView: View {
                 try? await Task.sleep(for: .seconds(1))
                 showCropSheet = true
             }
+            if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_WATERMARK"] == "1" {
+                try? await Task.sleep(for: .seconds(1))
+                if model.recipe.watermark.style == .none {
+                    var settings = model.recipe.watermark
+                    settings.style = .white
+                    model.updateWatermark(settings)
+                }
+                showWatermarkSheet = true
+            }
             #endif
         }
         .task(id: model.statusMessage) {
@@ -73,6 +83,9 @@ struct PhotoEditorView: View {
         }
         .sheet(isPresented: $showCropSheet) {
             CropRotateSheet(model: model)
+        }
+        .sheet(isPresented: $showWatermarkSheet) {
+            WatermarkSheet(model: model)
         }
     }
 
@@ -329,6 +342,7 @@ struct PhotoEditorView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 cropButton
+                watermarkButton
 
                 ForEach(EditTool.allCases) { tool in
                     toolButton(tool)
@@ -361,6 +375,31 @@ struct PhotoEditorView: View {
             in: .rect(cornerRadius: 16)
         )
         .accessibilityLabel("裁剪与旋转")
+    }
+
+    private var watermarkButton: some View {
+        let isActive = model.recipe.watermark.isEnabled
+        return Button {
+            showWatermarkSheet = true
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "text.below.photo")
+                    .font(.system(size: 16, weight: .semibold))
+                Text("水印边框")
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(isActive ? Color.black : Color.white)
+            .frame(width: 62, height: 52)
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .glassEffect(
+            isActive
+                ? .regular.tint(.yellow).interactive()
+                : .regular.interactive(),
+            in: .rect(cornerRadius: 16)
+        )
+        .accessibilityLabel("添加水印边框")
     }
 
     private func toolButton(_ tool: EditTool) -> some View {
