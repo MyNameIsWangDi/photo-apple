@@ -178,8 +178,8 @@ struct CameraView: View {
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
-            if model.isCameraAvailable && !model.authorizationDenied {
-                zoomBar
+            if !model.authorizationDenied {
+                zoomWheel
                     .padding(.bottom, 12)
             }
         }
@@ -974,41 +974,37 @@ struct CameraView: View {
 
     // MARK: - Zoom
 
-    private var zoomBar: some View {
-        HStack(spacing: 0) {
-            ForEach(model.zoomPresets, id: \.self) { preset in
-                let isSelected = abs(model.zoomFactor - preset) < 0.01
-                Button {
+    // MARK: - 轮盘变焦（刻度滚轮 + 连续变焦 + 预设刻度点按）
+
+    private var zoomWheel: some View {
+        ZoomWheelView(
+            zoomFactor: model.zoomFactor,
+            presets: model.zoomPresets,
+            minZoom: model.minZoomFactor,
+            maxZoom: model.maxZoomFactor,
+            pointsPerOctave: 96,
+            label: { model.zoomLabel($0) },
+            onContinuous: { factor in
+                model.setZoomContinuous(factor)
+            },
+            onTapPreset: { preset in
+                withAnimation(.snappy(duration: 0.22)) {
                     model.setZoom(preset)
-                    Haptics.selection()
-                } label: {
-                    Text(model.zoomLabel(preset))
-                        .font(.system(size: 13, weight: isSelected ? .bold : .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(isSelected ? accent : Color.white.opacity(0.9))
-                        .frame(width: 42, height: 30)
-                        .background {
-                            if isSelected {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(.white.opacity(0.15))
-                            }
-                        }
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("变焦 \(model.zoomLabel(preset))")
+            },
+            onEnd: { factor in
+                // 松手时靠近预设倍率则磁吸对齐，手感接近实体变焦环的档位
+                guard let nearest = model.zoomPresets.min(by: {
+                    abs($0 - factor) < abs($1 - factor)
+                }) else { return }
+                if abs(nearest - factor) / max(factor, 0.01) < 0.035 {
+                    withAnimation(.snappy(duration: 0.18)) {
+                        model.setZoom(nearest)
+                    }
+                }
             }
-        }
-        .padding(3)
-        .background {
-            ZStack {
-                Capsule(style: .continuous).fill(.ultraThinMaterial)
-                Capsule(style: .continuous).fill(Color.black.opacity(0.28))
-            }
-        }
-        .overlay {
-            Capsule(style: .continuous).stroke(.white.opacity(0.1), lineWidth: 0.5)
-        }
+        )
+        .accessibilityLabel("变焦轮盘")
     }
 
     // MARK: - Bottom dock（图库 / 工具 / 快门 / 模式 / 翻转）
@@ -1162,6 +1158,164 @@ struct CameraView: View {
         } else {
             model.primaryAction()
         }
+    }
+}
+
+// MARK: - Zoom wheel（轮盘变焦：横向刻度滚轮）
+
+struct ZoomWheelView: View {
+    let zoomFactor: CGFloat
+    let presets: [CGFloat]
+    let minZoom: CGFloat
+    let maxZoom: CGFloat
+    let pointsPerOctave: CGFloat
+    let label: (CGFloat) -> String
+    let onContinuous: (CGFloat) -> Void
+    let onTapPreset: (CGFloat) -> Void
+    let onEnd: (CGFloat) -> Void
+
+    @State private var dragStartZoom: CGFloat?
+    @State private var lastDetent: Int?
+
+    private let accent = Color(red: 1.0, green: 0.58, blue: 0.0)
+    private let wheelSize = CGSize(width: 244, height: 56)
+    /// 每 1/16 个倍频程一根刻度线，每 4 根加长为主刻度。
+    private let tickStep = 0.0625
+
+    var body: some View {
+        ZStack {
+            tickCanvas
+
+            GeometryReader { proxy in
+                let centerX = proxy.size.width / 2
+                let currentLog = log2(Double(max(zoomFactor, 0.01)))
+                let halfSpan = Double(wheelSize.width / 2) / Double(pointsPerOctave)
+
+                ForEach(presets, id: \.self) { preset in
+                    let logValue = log2(Double(preset))
+                    if abs(logValue - currentLog) <= halfSpan {
+                        let x = centerX + CGFloat(logValue - currentLog) * pointsPerOctave
+                        let distance = abs(x - centerX)
+                        let fade = min(1, max(0, (min(x, proxy.size.width - x) - 6) / 26))
+                        if distance > 38 {
+                            Text(label(preset))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.72))
+                                .opacity(Double(fade))
+                                .position(x: x, y: proxy.size.height / 2)
+                                .contentShape(Rectangle())
+                                .onTapGesture { onTapPreset(preset) }
+                                .accessibilityLabel("变焦 \(label(preset))")
+                        }
+                    }
+                }
+            }
+
+            // 中心指针（上下橙色刻线）
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(accent)
+                    .frame(width: 2.5, height: 7)
+                Spacer(minLength: 0)
+                Capsule()
+                    .fill(accent)
+                    .frame(width: 2.5, height: 7)
+            }
+            .padding(.vertical, 5)
+            .allowsHitTesting(false)
+
+            // 当前倍率读数
+            Text(label(zoomFactor))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(accent)
+                .contentTransition(.numericText())
+                .padding(.horizontal, 9)
+                .frame(minWidth: 58, minHeight: 28)
+                .background(Color.black.opacity(0.62), in: Capsule(style: .continuous))
+                .overlay {
+                    Capsule(style: .continuous)
+                        .stroke(accent.opacity(0.35), lineWidth: 0.6)
+                }
+                .allowsHitTesting(false)
+        }
+        .frame(width: wheelSize.width, height: wheelSize.height)
+        .background {
+            ZStack {
+                Capsule(style: .continuous).fill(.ultraThinMaterial)
+                Capsule(style: .continuous).fill(Color.black.opacity(0.4))
+            }
+        }
+        .overlay {
+            Capsule(style: .continuous)
+                .stroke(.white.opacity(0.12), lineWidth: 0.5)
+        }
+        .contentShape(Capsule(style: .continuous))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 2)
+                .onChanged { value in
+                    if dragStartZoom == nil {
+                        dragStartZoom = zoomFactor
+                        lastDetent = detentIndex(for: zoomFactor)
+                    }
+                    let start = dragStartZoom ?? zoomFactor
+                    // 向左拖动刻度 → 倍率增大；按对数映射保证各倍率区间手感一致
+                    let scale = pow(2, -Double(value.translation.width) / Double(pointsPerOctave))
+                    let target = min(maxZoom, max(minZoom, start * CGFloat(scale)))
+                    let detent = detentIndex(for: target)
+                    if detent != lastDetent {
+                        lastDetent = detent
+                        Haptics.selection()
+                    }
+                    onContinuous(target)
+                }
+                .onEnded { _ in
+                    dragStartZoom = nil
+                    lastDetent = nil
+                    onEnd(zoomFactor)
+                }
+        )
+    }
+
+    private var tickCanvas: some View {
+        let currentLog = log2(Double(max(zoomFactor, 0.01)))
+        let minLogValue = Double(minZoom)
+        let maxLogValue = Double(maxZoom)
+        let pixelsPerOctave = Double(pointsPerOctave)
+        let step = tickStep
+
+        return Canvas { context, size in
+            let centerX = size.width / 2
+            let centerY = size.height / 2
+            let halfSpan = Double(size.width / 2) / pixelsPerOctave
+            let lower = Int(floor((currentLog - halfSpan) / step)) - 1
+            let upper = Int(ceil((currentLog + halfSpan) / step)) + 1
+            guard lower <= upper else { return }
+
+            for index in lower...upper {
+                let value = exp2(Double(index) * step)
+                guard value >= minLogValue * 0.999,
+                      value <= maxLogValue * 1.001 else { continue }
+                let x = centerX + CGFloat(Double(index) * step - currentLog) * CGFloat(pixelsPerOctave)
+                guard x >= 0, x <= size.width else { continue }
+                let fade = min(1, max(0, (min(x, size.width - x) - 8) / 28))
+                let isMajor = index % 4 == 0
+                let tickHeight: CGFloat = isMajor ? 13 : 6
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: centerY - tickHeight / 2))
+                path.addLine(to: CGPoint(x: x, y: centerY + tickHeight / 2))
+                context.stroke(
+                    path,
+                    with: .color(.white.opacity((isMajor ? 0.5 : 0.24) * fade)),
+                    lineWidth: isMajor ? 1.3 : 1
+                )
+            }
+        }
+    }
+
+    private func detentIndex(for factor: CGFloat) -> Int {
+        Int((log2(Double(max(factor, 0.01))) * 12).rounded())
     }
 }
 
