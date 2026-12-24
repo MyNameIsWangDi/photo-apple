@@ -99,8 +99,8 @@ final class CameraModel {
     var isProRAWEnabled = false
     var isFrontCamera = false
     var zoomFactor: CGFloat = 1
-    var zoomPresets: [CGFloat] = [1, 2, 3, 5]
-    var minZoomFactor: CGFloat = 1
+    var zoomPresets: [CGFloat] = [0.5, 1, 2, 3, 5]
+    var minZoomFactor: CGFloat = 0.5
     var maxZoomFactor: CGFloat = 5
     var timer: CaptureTimer = .off
     var countdown: Int = 0
