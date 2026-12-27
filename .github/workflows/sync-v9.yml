@@ -1,0 +1,46 @@
+name: Sync V9 source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-v9.yml
+
+concurrency:
+  group: sync-v9
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download and apply V9 payload
+        run: |
+          set -euo pipefail
+          URL="https://aka.doubaocdn.com/s/9DQq7O6vKV"
+          mkdir -p /tmp/v9payload
+          curl -fL --retry 6 --retry-delay 3 --connect-timeout 20 "$URL" -o /tmp/v9.tar.gz
+          ls -lh /tmp/v9.tar.gz
+          tar -xzf /tmp/v9.tar.gz -C /tmp/v9payload
+          echo "payload files: $(find /tmp/v9payload -type f | wc -l)"
+          rsync -a --delete --exclude=.git /tmp/v9payload/ ./
+          rm -f .github/workflows/sync-v9.yml
+          git status --short | head -80
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "PhotoApple Sync"
+          git config user.email "sync@photoapple.local"
+          git add -A
+          git commit -m "V9: inline no-popup workbench, 15 adjust tools, makeup, overlays, collage styles, inline camera tray [skip ci]" || true
+          git push origin HEAD:main
+          git log --oneline -1
+          git show --stat --oneline HEAD | tail -40
