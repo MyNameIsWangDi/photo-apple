@@ -1,0 +1,29 @@
+name: CI error report
+
+on:
+  workflow_run:
+    workflows: ["iOS CI"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect failed logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          gh run view "$RUN_ID" --repo "$REPO" --log-failed > failed.log 2>&1 || true
+          wc -c failed.log
+          { echo "== errors =="; grep -nE "error:|fatal error:|Testing failed|BUILD FAILED|xcodebuild: error|The following build commands failed|Compiling|SwiftCompile" failed.log | tail -260 || true; echo "== tail =="; tail -100 failed.log || true; } > report.txt
+          TAG=ci-logs
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --prerelease --title "CI logs" --notes "CI diagnostic logs" || true
+          for i in 1 2 3 4 5; do gh release upload "$TAG" report.txt --repo "$REPO" --clobber && break || sleep 3; done
