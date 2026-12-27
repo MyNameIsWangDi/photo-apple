@@ -110,7 +110,7 @@ final class VideoEditorModel {
             options.isNetworkAccessAllowed = true
             options.deliveryMode = .highQualityFormat
             options.version = .current
-            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { asset, _, _ in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { @Sendable asset, _, _ in
                 continuation.resume(returning: AVAssetBox(asset: asset))
             }
         }

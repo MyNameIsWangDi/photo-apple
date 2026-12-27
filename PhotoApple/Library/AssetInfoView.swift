@@ -155,7 +155,7 @@ struct AssetInfoView: View {
             options.version = .current
             options.deliveryMode = .highQualityFormat
             options.isSynchronous = false
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
+            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { @Sendable data, _, _, info in
                 if let cancelled = info?[PHImageCancelledKey] as? Bool, cancelled {
                     continuation.resume(returning: nil)
                     return
@@ -242,7 +242,7 @@ struct AssetInfoView: View {
             options.isNetworkAccessAllowed = true
             options.version = .current
             options.deliveryMode = .highQualityFormat
-            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { @Sendable avAsset, _, _ in
                 continuation.resume(returning: AVAssetBox(asset: avAsset))
             }
         }

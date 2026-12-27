@@ -726,7 +726,7 @@ private struct VideoPreviewContent: View {
             options.isNetworkAccessAllowed = true
             options.deliveryMode = .automatic
             options.version = .current
-            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { @Sendable avAsset, _, _ in
                 continuation.resume(returning: AVAssetBox(asset: avAsset))
             }
         }

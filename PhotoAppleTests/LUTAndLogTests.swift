@@ -262,7 +262,8 @@ struct LUTAndLogTests {
         #expect(colorOnly.grain == 0)
         #expect(colorOnly.straighten == 0)
         #expect(colorOnly.lutID == BuiltInLUT.tealOrange.id)
-        #expect(colorOnly.watermark.text == "测试水印")
+        #expect(colorOnly.watermark == WatermarkSettings())
+        #expect(!colorOnly.hasWatermark)
         #expect(LUTCubeExporter.suggestedName(for: recipe) == "青橙电影")
 
         let url = try LUTCubeExporter.exportCube(recipe: recipe, name: "UnitTestTeal", dimension: 8)

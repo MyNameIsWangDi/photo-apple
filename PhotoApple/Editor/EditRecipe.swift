@@ -349,13 +349,8 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && !hasWatermark
             && !hasPortrait
             && overlays.isEmpty
-            && lutID == nil
-            && abs(lutIntensity - 1) < 0.0001
-            && logProfile == nil
-            && abs(logExposure) < 0.0001
-            && abs(logTemperature - 6500) < 0.01
-            && abs(logTint) < 0.0001
-            && abs(logStrength - 1) < 0.0001
+            && !hasLUT
+            && !hasLogConversion
     }
 
     func value(for tool: EditTool) -> Double {
