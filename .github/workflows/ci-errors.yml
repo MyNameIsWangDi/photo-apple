@@ -1,4 +1,5 @@
 name: CI error report
+# diagnostics enabled
 
 on:
   workflow_run:
