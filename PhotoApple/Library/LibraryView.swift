@@ -22,6 +22,7 @@ struct LibraryView: View {
     @State private var model = PhotoLibraryModel()
     @State private var editingAsset: SelectedAsset?
     @State private var previewAsset: SelectedAsset?
+    @State private var videoEditingAsset: SelectedAsset?
     @State private var pendingDelete: SelectedAsset?
     @State private var collageRequest: CollageRequest?
     @State private var pendingBatchDelete = false
@@ -63,6 +64,7 @@ struct LibraryView: View {
             await openPreviewForScreenshotIfNeeded()
             await openEditorForScreenshotIfNeeded()
             await openCollageForScreenshotIfNeeded()
+            await openVideoEditorForScreenshotIfNeeded()
             #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -87,6 +89,14 @@ struct LibraryView: View {
         }
         .fullScreenCover(item: $collageRequest) { request in
             CollageSheet(assets: request.assets)
+        }
+        .fullScreenCover(item: $videoEditingAsset) { selection in
+            VideoEditorView(asset: selection.asset)
+        }
+        .onChange(of: videoEditingAsset?.id) { _, newValue in
+            if newValue == nil {
+                Task { await model.refresh() }
+            }
         }
         .onChange(of: collageRequest?.id) { _, newValue in
             if newValue == nil {
@@ -179,6 +189,20 @@ struct LibraryView: View {
             }
             if images.count >= 3 {
                 collageRequest = CollageRequest(assets: Array(images.prefix(3)))
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+    }
+
+    /// CI 截图场景：自动打开视频调色工作台（LOG / LUT / 裁剪）。
+    @MainActor
+    private func openVideoEditorForScreenshotIfNeeded() async {
+        guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_VIDEO_EDITOR"] == "1" else { return }
+        for _ in 0..<25 {
+            if videoEditingAsset != nil { return }
+            if let video = DebugMediaSeeder.videoAsset() ?? model.assets.first(where: { $0.mediaType == .video }) {
+                videoEditingAsset = SelectedAsset(asset: video)
                 return
             }
             try? await Task.sleep(for: .milliseconds(400))

@@ -245,6 +245,75 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var watermark = WatermarkSettings()
     var portrait = PortraitSettings()
     var overlays: [TextOverlay] = []
+    // MARK: - V10 专业色彩：LUT 与视频/相机 LOG 还原
+
+    /// 创意 LUT 标识（内置 `builtin.xxx` 或导入的 UUID 字符串），nil 表示不叠加创意 LUT。
+    var lutID: String? = nil
+    /// 创意 LUT 混合强度 0...1。
+    var lutIntensity: Double = 1
+    /// 输入 Log 曲线，nil 表示非 Log 素材。
+    var logProfile: LogProfile? = nil
+    /// LOG 还原前曝光补偿（EV），-3...3。
+    var logExposure: Double = 0
+    /// LOG 还原白平衡色温，4000...10000K。
+    var logTemperature: Double = 6500
+    /// LOG 还原色调，-1...1。
+    var logTint: Double = 0
+    /// LOG 还原强度 0...1。
+    var logStrength: Double = 1
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case exposure, contrast, saturation, vibrance, temperature, tint
+        case highlights, shadows, clarity, glow, sharpness, hue, vignette, grain, fade
+        case cropAspect, rotateQuarterTurns, flipHorizontal, straighten
+        case watermark, portrait, overlays
+        case lutID, lutIntensity, logProfile, logExposure, logTemperature, logTint, logStrength
+    }
+
+    /// 兼容 V9 及更早的剪贴板 / 配方 JSON：缺失的新字段按默认值解码。
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        exposure = try container.decodeIfPresent(Double.self, forKey: .exposure) ?? 0
+        contrast = try container.decodeIfPresent(Double.self, forKey: .contrast) ?? 1
+        saturation = try container.decodeIfPresent(Double.self, forKey: .saturation) ?? 1
+        vibrance = try container.decodeIfPresent(Double.self, forKey: .vibrance) ?? 0
+        temperature = try container.decodeIfPresent(Double.self, forKey: .temperature) ?? 6500
+        tint = try container.decodeIfPresent(Double.self, forKey: .tint) ?? 0
+        highlights = try container.decodeIfPresent(Double.self, forKey: .highlights) ?? 0
+        shadows = try container.decodeIfPresent(Double.self, forKey: .shadows) ?? 0
+        clarity = try container.decodeIfPresent(Double.self, forKey: .clarity) ?? 0
+        glow = try container.decodeIfPresent(Double.self, forKey: .glow) ?? 0
+        sharpness = try container.decodeIfPresent(Double.self, forKey: .sharpness) ?? 0
+        hue = try container.decodeIfPresent(Double.self, forKey: .hue) ?? 0
+        vignette = try container.decodeIfPresent(Double.self, forKey: .vignette) ?? 0
+        grain = try container.decodeIfPresent(Double.self, forKey: .grain) ?? 0
+        fade = try container.decodeIfPresent(Double.self, forKey: .fade) ?? 0
+        cropAspect = try container.decodeIfPresent(CropAspect.self, forKey: .cropAspect) ?? .original
+        rotateQuarterTurns = try container.decodeIfPresent(Int.self, forKey: .rotateQuarterTurns) ?? 0
+        flipHorizontal = try container.decodeIfPresent(Bool.self, forKey: .flipHorizontal) ?? false
+        straighten = try container.decodeIfPresent(Double.self, forKey: .straighten) ?? 0
+        watermark = try container.decodeIfPresent(WatermarkSettings.self, forKey: .watermark) ?? WatermarkSettings()
+        portrait = try container.decodeIfPresent(PortraitSettings.self, forKey: .portrait) ?? PortraitSettings()
+        overlays = try container.decodeIfPresent([TextOverlay].self, forKey: .overlays) ?? []
+        lutID = try container.decodeIfPresent(String.self, forKey: .lutID)
+        lutIntensity = try container.decodeIfPresent(Double.self, forKey: .lutIntensity) ?? 1
+        logProfile = try container.decodeIfPresent(LogProfile.self, forKey: .logProfile)
+        logExposure = try container.decodeIfPresent(Double.self, forKey: .logExposure) ?? 0
+        logTemperature = try container.decodeIfPresent(Double.self, forKey: .logTemperature) ?? 6500
+        logTint = try container.decodeIfPresent(Double.self, forKey: .logTint) ?? 0
+        logStrength = try container.decodeIfPresent(Double.self, forKey: .logStrength) ?? 1
+    }
+
+    /// 是否应用了创意 LUT。
+    var hasLUT: Bool { lutID != nil && lutIntensity > 0.001 }
+
+    /// 是否启用了 LOG 还原。
+    var hasLogConversion: Bool { logProfile != nil && logStrength > 0.001 }
+
+    /// 是否使用了 LUT / LOG 专业色彩管线。
+    var hasProColorLook: Bool { hasLUT || hasLogConversion }
 
     /// 是否进行了裁剪、旋转或镜像。
     var hasCropOrRotation: Bool {
@@ -280,6 +349,13 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && !hasWatermark
             && !hasPortrait
             && overlays.isEmpty
+            && lutID == nil
+            && abs(lutIntensity - 1) < 0.0001
+            && logProfile == nil
+            && abs(logExposure) < 0.0001
+            && abs(logTemperature - 6500) < 0.01
+            && abs(logTint) < 0.0001
+            && abs(logStrength - 1) < 0.0001
     }
 
     func value(for tool: EditTool) -> Double {
@@ -393,6 +469,18 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         var image = input
         if !portrait.isIdentity {
             image = PortraitProcessor.apply(portrait, to: image, faces: faces)
+        }
+
+        // V10：LOG 素材先还原到 Rec.709（Log 解码 → 曝光/白平衡 → 色域矩阵 → 高光压缩 → OETF）。
+        if let profile = logProfile, logStrength > 0.001 {
+            let payload = LUTStore.shared.logPayload(
+                profile: profile,
+                exposure: logExposure,
+                temperature: logTemperature,
+                tint: logTint,
+                strength: logStrength
+            )
+            image = CubeRenderer.apply(payload, to: image)
         }
 
         if highlights != 0 || shadows != 0 {
@@ -521,6 +609,12 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             if let output = curve.outputImage {
                 image = output
             }
+        }
+
+        // V10：创意 LUT 位于主调色之后、胶片颗粒等物理质感之前。
+        if let lutID, lutIntensity > 0.001,
+           let payload = LUTStore.shared.lutPayload(id: lutID, intensity: lutIntensity) {
+            image = CubeRenderer.apply(payload, to: image)
         }
 
         // 颗粒：以中性灰为中心的单色噪声叠加，强度由噪声对比度控制

@@ -154,4 +154,82 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["camera-mode-video"].isSelected)
         XCTAssertFalse(app.buttons["ISO"].waitForExistence(timeout: 2), "切回视频模式应隐藏专业参数行")
     }
+
+    // MARK: - V10 LUT / LOG / 视频调色
+
+    @MainActor
+    func testVideoTapOpensPreviewThenInlineVideoEditor() throws {
+        let app = launchLibrary()
+
+        let video = app.buttons["视频缩略图"].firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 25), "图库应展示样张视频缩略图")
+        video.tap()
+
+        XCTAssertTrue(app.buttons["preview-close"].waitForExistence(timeout: 12), "点按视频应先进入预览页")
+        XCTAssertFalse(app.buttons["video-close"].exists, "预览页不应直接进入视频编辑器")
+
+        let editVideo = app.buttons["preview-edit-video"]
+        XCTAssertTrue(editVideo.waitForExistence(timeout: 10), "视频预览页应提供编辑视频入口")
+        editVideo.tap()
+
+        XCTAssertTrue(app.buttons["video-close"].waitForExistence(timeout: 25), "应进入内联视频调色工作台")
+        XCTAssertTrue(app.buttons["video-tab-log"].exists, "视频工作台应有 LOG 还原分区")
+        XCTAssertTrue(app.buttons["video-tab-lut"].exists)
+        XCTAssertTrue(app.buttons["video-tab-grade"].exists)
+        XCTAssertTrue(app.buttons["video-tab-trim"].exists)
+
+        app.buttons["video-tab-lut"].tap()
+        XCTAssertTrue(app.buttons["video-lut-import"].waitForExistence(timeout: 10), "LUT 分区应内联提供导入入口")
+        XCTAssertTrue(app.buttons["video-lut-thumb-builtin.tealOrange"].waitForExistence(timeout: 20), "LUT 分区应展示内置 LUT 缩略图")
+
+        app.buttons["video-tab-trim"].tap()
+        XCTAssertTrue(app.buttons["video-mute"].waitForExistence(timeout: 8), "裁剪分区应内联提供静音开关")
+        app.buttons["video-mute"].tap()
+        app.buttons["video-close"].tap()
+    }
+
+    @MainActor
+    func testPhotoEditorLUTPanelSelectsLogAndExportsCube() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        let lutMode = app.buttons["LUT 与 LOG"]
+        XCTAssertTrue(lutMode.waitForExistence(timeout: 8), "内联工作台应提供 LUT 与 LOG 模式")
+        lutMode.tap()
+
+        XCTAssertTrue(app.buttons["lut-import"].waitForExistence(timeout: 12), "LUT 面板应内联提供 .cube 导入")
+        let teal = app.buttons["lut-thumb-builtin.tealOrange"]
+        XCTAssertTrue(teal.waitForExistence(timeout: 25), "应展示内置电影 LUT 缩略图")
+        teal.tap()
+        XCTAssertTrue(app.sliders["lut-intensity"].waitForExistence(timeout: 8), "选择 LUT 后应出现强度滑杆")
+
+        let appleLog = app.buttons["log-chip-appleLog"]
+        XCTAssertTrue(appleLog.waitForExistence(timeout: 8), "LOG 面板应列出 Apple Log")
+        appleLog.tap()
+        XCTAssertTrue(app.sliders["lut-intensity"].exists, "切换 LOG 后仍应停留在 LUT 面板")
+
+        let export = app.buttons["lut-export"]
+        XCTAssertTrue(export.waitForExistence(timeout: 8))
+        export.tap()
+        let shareByID = app.buttons["lut-share"]
+        let shareByLabel = app.buttons["分享"]
+        XCTAssertTrue(shareByID.waitForExistence(timeout: 25) || shareByLabel.exists, "导出 .cube 后应提供内联分享入口")
+
+        app.buttons["lut-reset"].tap()
+        app.buttons["editor-close"].tap()
+    }
+
+    @MainActor
+    func testCameraVideoModeShowsInlineLogToggle() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PHOTOAPPLE_SCREENSHOT_MODE"] = "1"
+        app.launch()
+
+        XCTAssertTrue(app.buttons["camera-mode-video"].waitForExistence(timeout: 12))
+        app.buttons["camera-mode-video"].tap()
+        let toggle = app.buttons["camera-log-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 6), "视频模式应内联显示 Apple Log 录制开关")
+        toggle.tap()
+        XCTAssertTrue(toggle.exists, "点按 LOG 开关应留在内联界面而无需弹窗")
+    }
 }

@@ -77,7 +77,7 @@ struct PhotoEditorView: View {
     private func flashCompareHint() {
         compareHintTask?.cancel()
         // 水印、裁剪、文字模式各有自己的状态提示，不再叠加对比提示。
-        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait else {
+        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut else {
             showsCompareHint = false
             return
         }
@@ -112,6 +112,8 @@ struct PhotoEditorView: View {
             model.beginWatermarkEditing()
         case .crop:
             model.beginCropEditing()
+        case .lut:
+            model.beginLUTEditing()
         default:
             break
         }
@@ -127,6 +129,8 @@ struct PhotoEditorView: View {
             model.endCropEditing()
         case .text:
             model.endOverlayEditing()
+        case .lut:
+            model.endLUTEditing()
         default:
             break
         }
@@ -350,6 +354,8 @@ struct PhotoEditorView: View {
                     WatermarkPanel(model: model)
                 case .text:
                     TextPanel(model: model, draftText: $draftText)
+                case .lut:
+                    LUTPanel(model: model)
                 }
             }
             .padding(12)
@@ -453,6 +459,36 @@ struct PhotoEditorView: View {
             switchMode(.adjust)
             if let rawTool = env["PHOTOAPPLE_ADJUST_TOOL"], let tool = EditTool(rawValue: rawTool) {
                 model.selectedTool = tool
+            }
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_LUT"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.lut)
+            if let rawProfile = env["PHOTOAPPLE_LUT_PROFILE"],
+               let profile = LogProfile(rawValue: rawProfile) {
+                model.selectLogProfile(profile)
+            }
+            if let rawEV = env["PHOTOAPPLE_LOG_EXPOSURE"], let ev = Double(rawEV) {
+                model.setLOGValue(.exposure, ev)
+            }
+            if let rawTemp = env["PHOTOAPPLE_LOG_TEMPERATURE"], let temp = Double(rawTemp) {
+                model.setLOGValue(.temperature, temp)
+            }
+            if let rawTint = env["PHOTOAPPLE_LOG_TINT"], let tint = Double(rawTint) {
+                model.setLOGValue(.tint, tint)
+            }
+            if let rawStrength = env["PHOTOAPPLE_LOG_STRENGTH"], let strength = Double(rawStrength) {
+                model.setLOGValue(.strength, strength)
+            }
+            if let rawTool = env["PHOTOAPPLE_LOG_TOOL"], let tool = LOGTool(rawValue: rawTool) {
+                model.selectedLOGTool = tool
+            }
+            if let lut = env["PHOTOAPPLE_LUT_ID"], !lut.isEmpty, lut != "none" {
+                model.selectLUT(lut)
+                if let rawIntensity = env["PHOTOAPPLE_LUT_INTENSITY"], let intensity = Double(rawIntensity) {
+                    model.setLUTIntensity(intensity)
+                }
             }
         }
     }

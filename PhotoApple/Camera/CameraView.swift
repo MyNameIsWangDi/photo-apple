@@ -80,6 +80,13 @@ struct CameraView: View {
                 if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_TOOLS"] == "1" {
                     showsToolsTray = true
                 }
+                if ProcessInfo.processInfo.environment["PHOTOAPPLE_CAMERA_MODE"] == "video" {
+                    model.mode = .video
+                }
+                if ProcessInfo.processInfo.environment["PHOTOAPPLE_CAMERA_LOG"] == "1" {
+                    model.supportsLogVideo = true
+                    model.isLogVideoEnabled = true
+                }
                 return
             }
             #endif
@@ -100,6 +107,7 @@ struct CameraView: View {
             if newMode == .video {
                 model.cancelCountdown()
             }
+            model.syncVideoColorSpace()
             Haptics.selection()
         }
         .onChange(of: model.isFrontCamera) { _, _ in
@@ -360,6 +368,11 @@ struct CameraView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
+            if model.mode == .video && !showsToolsTray {
+                videoProRow
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
             if model.mode == .pro {
                 proStrip
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -433,7 +446,9 @@ struct CameraView: View {
     private var quickSettingsRow: some View {
         HStack(spacing: 0) {
             Group {
-                if model.supportsProRAW {
+                if model.mode == .video {
+                    videoFormatQuickText
+                } else if model.supportsProRAW {
                     Button {
                         model.toggleProRAW()
                         Haptics.selection()
@@ -512,6 +527,66 @@ struct CameraView: View {
                 .baselineOffset(-3)
         }
         .foregroundStyle(model.isProRAWEnabled ? accent : Color.white.opacity(0.9))
+    }
+
+    /// 视频模式顶部格式：开启 Apple Log 时显示「LOG 10」，普通模式显示「HEVC 10」。
+    private var videoFormatQuickText: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 2) {
+            Text(model.isLogVideoEnabled ? "LOG" : "HEVC")
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+            Text("10")
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .baselineOffset(-3)
+        }
+        .foregroundStyle(model.isLogVideoEnabled ? accent : Color.white.opacity(0.9))
+        .accessibilityLabel(model.isLogVideoEnabled ? "Apple Log 10-bit" : "HEVC 10-bit")
+    }
+
+    /// 视频模式内联 LOG 录制胶囊（参考专业相机底部参数行的排布，不弹窗）。
+    private var videoProRow: some View {
+        HStack(spacing: 10) {
+            Button {
+                model.toggleLogVideo()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "camera.filters")
+                        .font(.system(size: 14, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Apple Log")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                        Text(model.isLogVideoEnabled ? "HEVC 10-bit · 后期还原" : (model.supportsLogVideo ? "LOG 录制 · 点击开启" : "当前机型不支持 Apple Log"))
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .opacity(0.82)
+                    }
+                    if model.isLogVideoEnabled {
+                        Circle()
+                            .fill(Color.black)
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .foregroundStyle(model.isLogVideoEnabled ? Color.black : Color.white)
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(
+                model.isLogVideoEnabled ? .regular.tint(accent).interactive() : .regular.interactive(),
+                in: .capsule
+            )
+            .accessibilityLabel("Apple Log 录制")
+            .accessibilityIdentifier("camera-log-toggle")
+
+            Spacer(minLength: 0)
+
+            Text("LOG 素材可在图库还原")
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.65))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
     }
 
     private var pageIndicators: some View {

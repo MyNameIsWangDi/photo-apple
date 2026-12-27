@@ -7,6 +7,7 @@ import UIKit
 @MainActor
 enum DebugMediaSeeder {
     static let portraitDefaultsKey = "photoapple.debug.portraitAssetID"
+    static let videoDefaultsKey = "photoapple.debug.videoAssetID"
     private static let seededDefaultsKey = "photoapple.debug.mediaSeeded"
 
     static var isEnabled: Bool {
@@ -20,34 +21,58 @@ enum DebugMediaSeeder {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard status == .authorized || status == .limited else { return false }
 
-        // 以持久化标记为准：只要头像样张仍在且上次已完整写入，就不再重复写入。
-        if UserDefaults.standard.bool(forKey: seededDefaultsKey), portraitAsset() != nil {
-            return false
+        var didInsert = false
+
+        // 图片素材：以持久化标记为准，只要头像样张仍在且上次已完整写入，就不再重复写入。
+        if !(UserDefaults.standard.bool(forKey: seededDefaultsKey) && portraitAsset() != nil) {
+            if let portraitData = portraitSampleData() {
+                let gradientData = gradientSamples()
+                if !gradientData.isEmpty {
+                    let createdID = CreatedAssetBox()
+                    do {
+                        try await PhotoLibraryWriter.addDebugSeed(
+                            portraitData: portraitData,
+                            gradientData: gradientData,
+                            createdPortraitID: createdID
+                        )
+                        if let identifier = createdID.localIdentifier {
+                            UserDefaults.standard.set(identifier, forKey: portraitDefaultsKey)
+                        }
+                        didInsert = true
+                    } catch {
+                        // 调试素材写入失败不影响正常使用
+                    }
+                }
+            }
         }
 
-        guard let portraitData = portraitSampleData() else { return false }
-        let gradientData = gradientSamples()
-        guard !gradientData.isEmpty else { return false }
-        let createdID = CreatedAssetBox()
-
-        do {
-            try await PhotoLibraryWriter.addDebugSeed(
-                portraitData: portraitData,
-                gradientData: gradientData,
-                createdPortraitID: createdID
-            )
-            if let identifier = createdID.localIdentifier {
-                UserDefaults.standard.set(identifier, forKey: portraitDefaultsKey)
+        // 视频样片：用于走查「点击视频先预览 → 编辑视频 → LOG 还原 / LUT / 裁剪 / 导出」。
+        if videoAsset() == nil {
+            let generated = await Task.detached(priority: .userInitiated) {
+                DebugVideoFactory.writeSampleVideo()
+            }.value
+            if let url = generated {
+                let createdVideoID = CreatedAssetBox()
+                do {
+                    try await PhotoLibraryWriter.addDebugVideo(at: url, createdID: createdVideoID)
+                    if let identifier = createdVideoID.localIdentifier {
+                        UserDefaults.standard.set(identifier, forKey: videoDefaultsKey)
+                    }
+                    didInsert = true
+                } catch {
+                    // 忽略：视频样片写入失败不影响图片流程
+                }
+                try? FileManager.default.removeItem(at: url)
             }
+        }
+
+        if didInsert {
             await waitForAssets(minimum: 4)
-            if createdID.localIdentifier != nil {
+            if portraitAsset() != nil {
                 UserDefaults.standard.set(true, forKey: seededDefaultsKey)
             }
-            return true
-        } catch {
-            // 调试素材写入失败不影响正常使用
-            return false
         }
+        return didInsert
     }
 
     /// 截图优先使用带人脸的样张，方便验证人像精修与滤镜/水印效果。
@@ -57,9 +82,21 @@ enum DebugMediaSeeder {
         return PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject
     }
 
+    /// 预置视频样片（优先按记录的本地标识，其次取相册第一段视频）。
+    static func videoAsset() -> PHAsset? {
+        if let identifier = UserDefaults.standard.string(forKey: videoDefaultsKey),
+           !identifier.isEmpty,
+           let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject {
+            return asset
+        }
+        return PHAsset.fetchAssets(with: .video, options: nil).firstObject
+    }
+
     private static func waitForAssets(minimum: Int) async {
-        for _ in 0..<10 {
-            if PHAsset.fetchAssets(with: .image, options: nil).count >= minimum { return }
+        for _ in 0..<15 {
+            let imageCount = PHAsset.fetchAssets(with: .image, options: nil).count
+            let videoCount = PHAsset.fetchAssets(with: .video, options: nil).count
+            if imageCount >= minimum && videoCount >= 1 { return }
             try? await Task.sleep(for: .milliseconds(200))
         }
     }

@@ -14,6 +14,8 @@ nonisolated struct CameraCapabilities: Sendable {
     let supportsManualWhiteBalance: Bool
     let supportsManualFocus: Bool
     let isFront: Bool
+    /// 当前镜头格式是否支持 Apple Log 色彩空间（iPhone 15 Pro 及以上，iOS 17+）
+    let supportsLogVideo: Bool
 }
 
 nonisolated struct ExposureInfo: Sendable {
@@ -237,8 +239,31 @@ nonisolated final class CameraEngine: NSObject, AVCapturePhotoCaptureDelegate, A
             supportsManualExposure: device.isExposureModeSupported(.custom),
             supportsManualWhiteBalance: device.isWhiteBalanceModeSupported(.locked),
             supportsManualFocus: device.isFocusModeSupported(.locked) && device.isLockingFocusWithCustomLensPositionSupported,
-            isFront: device.position == .front
+            isFront: device.position == .front,
+            supportsLogVideo: device.activeFormat.supportedColorSpaces.contains(.appleLog)
         )
+    }
+
+    /// 开启 / 关闭 Apple Log 录制：切换设备色彩空间为 .appleLog，并以 HEVC（10-bit）写入。
+    /// 不支持 LOG 的设备（模拟器、非 Pro 机型）直接忽略，由上层显示不可用提示。
+    func setLogVideoEnabled(_ enabled: Bool) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.currentDevice else { return }
+            guard device.activeFormat.supportedColorSpaces.contains(.appleLog) else { return }
+            let target: AVCaptureColorSpace = enabled ? .appleLog : .sRGB
+            if device.activeColorSpace != target {
+                self.configureDevice(device) { device in
+                    device.activeColorSpace = target
+                }
+            }
+            if let connection = self.movieOutput.connection(with: .video) {
+                if enabled {
+                    self.movieOutput.setOutputSettings([AVVideoCodecKey: AVVideoCodecType.hevc], for: connection)
+                } else {
+                    self.movieOutput.setOutputSettings(nil, for: connection)
+                }
+            }
+        }
     }
 
     private func emitReady() {

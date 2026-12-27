@@ -2,7 +2,7 @@
 
 面向 iPhone 的专业级拍照、录像、相册与修图应用：iOS 26 原生（Swift 6 + SwiftUI），采用 Liquid Glass 设计语言，所有照片与编辑数据只在设备端处理。
 
-> 当前阶段：**V1.6 专业版**（专业相机 + 原生照片 App 风格图库 + 修图工作流 + 设置）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
+> 当前阶段：**V2.2 专业色彩版**（LUT 管线 + 视频 LOG 还原与调色 + 内联相机/图库/修图工作台）。应用名称 `PhotoApple`、Bundle ID `com.mynameiswangdi.photoapple` 均为占位，上架前可改。
 
 ## 功能一览
 
@@ -41,6 +41,20 @@
 - 工作流：拷贝 / 粘贴编辑参数（JSON 经系统剪贴板，可跨照片复用；粘贴后若与预设一致会自动高亮）。
 - 撤销 / 重做（上限 60 步，一次连续拖动只记一步）；重置当前参数 / 重置全部。
 - 按住画面对比原图；收藏；「保存副本」按全尺寸重新渲染后写入系统相册，原图保持不变；保存后图库自动刷新。
+
+### 专业色彩：LUT 与 LOG（V2.2）
+
+- **12 款内置电影 LUT**：青橙电影、柯达胶片、富士经典、漂白旁路、赛博霓虹、暖调港风、冰川冷调、银盐黑白、高反差黑白、日系柔雾、废土黄沙、落日熔金；33³ 立方体实时预览 + 强度混合（0–100%）。
+- **`.cube` 导入 / 导出**：支持标准 Adobe `.cube`（3D/1D、DOMAIN_MIN/MAX、TITLE、注释；65 点自动重采样到 Core Image 上限 64 点，1D 自动展开为 3D）；可把当前照片调色（LOG 还原 + 基础调色 + 创意 LUT）导出为标准 33³ `.cube` 并通过系统分享保存。
+- **6 种 LOG 还原**：Apple Log（BT.2020）、Sony S-Log3（S-Gamut3.Cine）、Panasonic V-Log（V-Gamut）、Canon C-Log3（Cinema Gamut）、DJI D-Log（D-Gamut）、Fujifilm F-Log2（F-Gamut）。按官方曲线解码 → 曝光补偿 / 白平衡 / 色调 → 色域矩阵转 Rec.709 → 高光软肩压缩 → Rec.709 OETF + 显示 S 曲线与轻微饱和度恢复；还原强度可调。
+- **照片内联 LUT 面板**：修图工作台新增「LUT」一级模式，LOG 曲线芯片 + 曝光/白平衡/色调/强度滑杆 + LUT 缩略图 + 强度滑杆 + 导入/删除/导出，全部内联无弹窗。
+- **视频 LOG 调色工作台**：图库点按视频先预览，预览页「编辑视频」进入；AVVideoComposition + CIFilter 逐帧实时预览，四个内联分区：
+  - LOG：6 种 LOG 还原 + 曝光 / 白平衡 / 色调 / 强度；
+  - LUT：12 款内置 + 导入 `.cube` + 强度混合 + 原片对比；
+  - 调色：曝光、对比度、饱和度、色温、高光、阴影；
+  - 裁剪：起点 / 终点、静音、重置；导出为 MP4 并保存到相册（原视频不修改）。
+- **相机 Apple Log 录制**：视频模式内联 Apple Log 开关；支持机型（`activeFormat.supportedColorSpaces.contains(.appleLog)`，iPhone 15 Pro 及以上）切换设备色彩空间为 `.appleLog` 并以 HEVC 10-bit 写入；设置页可设默认开启；回到照片/专业模式自动恢复 sRGB。
+- 全部 LUT 解析、LOG 曲线与视频逐帧调色均在本机完成。
 
 ### 设计
 

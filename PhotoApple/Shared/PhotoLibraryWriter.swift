@@ -60,4 +60,13 @@ nonisolated enum PhotoLibraryWriter {
             createdPortraitID.localIdentifier = portraitRequest.placeholderForCreatedAsset?.localIdentifier
         }
     }
+
+    /// 调试视频写入：把本地生成的样片加入相册并回传资源 ID。
+    static func addDebugVideo(at url: URL, createdID: CreatedAssetBox) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            if let request = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) {
+                createdID.localIdentifier = request.placeholderForCreatedAsset?.localIdentifier
+            }
+        }
+    }
 }

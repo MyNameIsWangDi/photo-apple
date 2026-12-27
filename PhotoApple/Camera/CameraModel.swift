@@ -84,6 +84,7 @@ final class CameraModel {
 
     let engine = CameraEngine()
     private let preferProRAW: Bool
+    private let preferLogVideo: Bool
 
     // MARK: - 界面状态
 
@@ -97,6 +98,8 @@ final class CameraModel {
     var flashMode: FlashOption = .auto
     var supportsProRAW = false
     var isProRAWEnabled = false
+    var supportsLogVideo = false
+    var isLogVideoEnabled = false
     var isFrontCamera = false
     var zoomFactor: CGFloat = 1
     var zoomPresets: [CGFloat] = [0.5, 1, 2, 3, 5]
@@ -137,6 +140,7 @@ final class CameraModel {
 
     init() {
         preferProRAW = UserDefaults.standard.bool(forKey: SettingsKey.defaultProRAW)
+        preferLogVideo = UserDefaults.standard.bool(forKey: SettingsKey.defaultLogVideo)
         engine.onEvent = { [weak self] event in
             Task { @MainActor [weak self] in
                 self?.handle(event)
@@ -187,6 +191,23 @@ final class CameraModel {
         guard supportsProRAW else { return }
         isProRAWEnabled.toggle()
         Haptics.selection()
+    }
+
+    /// 切换 Apple Log 视频录制：需要当前镜头格式支持 .appleLog；状态同步写入偏好设置。
+    func toggleLogVideo() {
+        guard supportsLogVideo else {
+            errorMessage = "当前机型或镜头不支持 Apple Log（需 iPhone 15 Pro 及以上）"
+            return
+        }
+        isLogVideoEnabled.toggle()
+        UserDefaults.standard.set(isLogVideoEnabled, forKey: SettingsKey.defaultLogVideo)
+        engine.setLogVideoEnabled(isLogVideoEnabled && mode == .video)
+        Haptics.selection()
+    }
+
+    /// 切换拍摄模式时同步 LOG 色彩空间：只在视频模式启用 Apple Log，回到拍照/专业模式恢复 sRGB。
+    func syncVideoColorSpace() {
+        engine.setLogVideoEnabled(isLogVideoEnabled && supportsLogVideo && mode == .video)
     }
 
     func switchCamera() {
@@ -467,6 +488,8 @@ final class CameraModel {
             isSessionRunning = caps.hasCamera
             supportsProRAW = caps.supportsProRAW
             isProRAWEnabled = caps.supportsProRAW ? preferProRAW : false
+            supportsLogVideo = caps.supportsLogVideo
+            isLogVideoEnabled = caps.supportsLogVideo ? preferLogVideo : false
             isFrontCamera = caps.isFront
             supportsManualExposure = caps.supportsManualExposure
             supportsManualWhiteBalance = caps.supportsManualWhiteBalance
@@ -493,6 +516,7 @@ final class CameraModel {
 
             startProPolling()
             refreshExposureInfo()
+            syncVideoColorSpace()
 
         case .unavailable:
             isCameraAvailable = false

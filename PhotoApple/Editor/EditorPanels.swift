@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - 调整面板
 
@@ -1365,6 +1366,483 @@ private struct OverlayCanvasItem: View {
                 rotationStart = nil
                 model.endOverlayEditing()
             }
+    }
+}
+
+// MARK: - LUT 与 LOG 面板
+
+struct LUTPanel: View {
+    let model: PhotoEditorModel
+    @State private var showsImporter = false
+
+    private static var cubeTypes: [UTType] {
+        if let cube = UTType(filenameExtension: "cube") {
+            return [cube, .plainText, .data]
+        }
+        return [.plainText, .data]
+    }
+
+    var body: some View {
+        VStack(spacing: 7) {
+            logHeader
+            logProfileRow
+
+            if let profile = model.recipe.logProfile {
+                Text("\(profile.title) · \(profile.summary)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.58))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 2)
+
+                logControlRow
+                logSliderRow
+            } else {
+                Text("拍摄 Log 素材后选择对应曲线，将灰平画面还原为 Rec.709 再叠加创意 LUT")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.52))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 2)
+            }
+
+            Divider()
+                .overlay(.white.opacity(0.20))
+                .padding(.vertical, 1)
+
+            lutHeader
+            lutThumbnailRow
+
+            if model.recipe.lutID != nil {
+                lutIntensityRow
+            }
+
+            if let url = model.exportedCubeURL {
+                exportShareRow(url: url)
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: model.recipe.logProfile)
+        .animation(.snappy(duration: 0.2), value: model.recipe.lutID)
+        .animation(.snappy(duration: 0.2), value: model.exportedCubeURL)
+        .fileImporter(
+            isPresented: $showsImporter,
+            allowedContentTypes: Self.cubeTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                for url in urls {
+                    model.importLUT(from: url)
+                }
+            case .failure(let error):
+                model.errorMessage = "选择 LUT 文件失败：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    // MARK: LOG section
+
+    private var logHeader: some View {
+        HStack(spacing: 6) {
+            Label("LOG 还原", systemImage: "waveform.path.ecg.rectangle")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.82))
+            if let profile = model.recipe.logProfile {
+                Text("→ Rec.709")
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.yellow.opacity(0.95))
+                    .padding(.horizontal, 6)
+                    .frame(height: 18)
+                    .background(.yellow.opacity(0.14), in: .capsule)
+            }
+            Spacer(minLength: 0)
+            if model.recipe.hasProColorLook || model.recipe.logProfile != nil {
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        model.resetLUTAndLog()
+                    }
+                } label: {
+                    Text("重置 LUT/LOG")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.yellow)
+                        .padding(.horizontal, 8)
+                        .frame(height: 24)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("lut-reset")
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private var logProfileRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                logChip(title: "关闭", subtitle: "普通素材", selected: model.recipe.logProfile == nil, identifier: "log-chip-none") {
+                    model.selectLogProfile(nil)
+                }
+                ForEach(LogProfile.allCases) { profile in
+                    logChip(
+                        title: profile.shortTitle,
+                        subtitle: profile.gamut,
+                        selected: model.recipe.logProfile == profile,
+                        identifier: "log-chip-\(profile.rawValue)"
+                    ) {
+                        model.selectLogProfile(profile)
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 1)
+        }
+    }
+
+    private func logChip(title: String, subtitle: String, selected: Bool, identifier: String, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                action()
+            }
+        } label: {
+            VStack(spacing: 0) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 8, weight: .medium))
+                    .opacity(0.72)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(selected ? Color.black : Color.white.opacity(0.86))
+            .padding(.horizontal, 10)
+            .frame(height: 34)
+            .contentShape(.rect(cornerRadius: 11))
+        }
+        .buttonStyle(.plain)
+        .glassEffect(
+            selected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
+            in: .rect(cornerRadius: 11)
+        )
+        .accessibilityLabel("LOG \(title)")
+        .accessibilityIdentifier(identifier)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var logControlRow: some View {
+        HStack(spacing: 6) {
+            ForEach(LOGTool.allCases) { tool in
+                let selected = model.selectedLOGTool == tool
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        model.selectedLOGTool = tool
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: tool.symbol)
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(tool.shortTitle)
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        Text(tool.displayValue(tool.value(in: model.recipe)))
+                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                            .opacity(0.8)
+                    }
+                    .foregroundStyle(selected ? Color.black : Color.white.opacity(0.86))
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(
+                    selected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
+                    in: .capsule
+                )
+                .accessibilityLabel("LOG \(tool.title)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private var logSliderRow: some View {
+        HStack(spacing: 8) {
+            Text(model.selectedLOGTool.shortTitle)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.78))
+                .frame(width: 34, alignment: .leading)
+                .lineLimit(1)
+
+            Slider(
+                value: Binding(
+                    get: { model.selectedLOGValue },
+                    set: { model.setLOGTool($0) }
+                ),
+                in: model.selectedLOGTool.range
+            )
+            .tint(.yellow)
+            .controlSize(.small)
+            .accessibilityLabel("LOG \(model.selectedLOGTool.title)")
+
+            Text(model.selectedLOGTool.displayValue(model.selectedLOGValue))
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.85))
+                .monospacedDigit()
+                .frame(width: 58, alignment: .trailing)
+
+            Button {
+                model.resetLOGTool()
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(abs(model.selectedLOGValue - model.selectedLOGTool.neutralValue) > 0.0001 ? 1 : 0.3)
+            .disabled(abs(model.selectedLOGValue - model.selectedLOGTool.neutralValue) <= 0.0001)
+            .accessibilityLabel("重置 LOG \(model.selectedLOGTool.title)")
+        }
+        .padding(.horizontal, 2)
+    }
+
+    // MARK: LUT section
+
+    private var lutHeader: some View {
+        HStack(spacing: 6) {
+            Label("创意 LUT", systemImage: "cube.transparent")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.82))
+            if let item = model.selectedLUTItem {
+                Text(item.title)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.yellow)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button {
+                showsImporter = true
+            } label: {
+                Label("导入 .cube", systemImage: "plus")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .accessibilityIdentifier("lut-import")
+            .accessibilityLabel("导入 LUT")
+
+            Button {
+                withAnimation(.snappy(duration: 0.2)) {
+                    model.exportLookCube()
+                }
+            } label: {
+                Label("导出 .cube", systemImage: "square.and.arrow.up")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(model.recipe.isIdentity ? .white.opacity(0.35) : .yellow)
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .disabled(model.recipe.isIdentity)
+            .accessibilityIdentifier("lut-export")
+            .accessibilityLabel("导出当前调色为 LUT")
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private var lutThumbnailRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                lutThumbnail(
+                    id: nil,
+                    title: "原片",
+                    image: model.filterThumbnails[.original],
+                    isSelected: model.recipe.lutID == nil,
+                    isImported: false,
+                    identifier: "lut-thumb-none"
+                )
+                ForEach(model.lutItems) { item in
+                    lutThumbnail(
+                        id: item.id,
+                        title: item.title,
+                        image: model.lutThumbnails[item.id],
+                        isSelected: model.recipe.lutID == item.id,
+                        isImported: item.importedID != nil,
+                        identifier: "lut-thumb-\(item.id)"
+                    )
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func lutThumbnail(
+        id: String?,
+        title: String,
+        image: UIImage?,
+        isSelected: Bool,
+        isImported: Bool,
+        identifier: String
+    ) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.22)) {
+                model.selectLUT(id)
+            }
+        } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        LinearGradient(
+                            colors: [.white.opacity(0.20), .white.opacity(0.08)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    }
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 13)
+                            .stroke(Color.yellow, lineWidth: 2.5)
+                    }
+                }
+                .frame(width: 58, height: 58)
+                .clipShape(.rect(cornerRadius: 13))
+                .overlay(alignment: .topLeading) {
+                    if isImported {
+                        Text("导入")
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .background(.white.opacity(0.88), in: .capsule)
+                            .padding(3)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.yellow)
+                            .background(Circle().fill(.black.opacity(0.55)).padding(2))
+                            .padding(3)
+                    }
+                }
+
+                Text(title)
+                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
+                    .foregroundStyle(isSelected ? Color.yellow : Color.white.opacity(0.82))
+                    .lineLimit(1)
+                    .frame(maxWidth: 66)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(identifier)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var lutIntensityRow: some View {
+        HStack(spacing: 8) {
+            Text("强度")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.75))
+                .frame(width: 30, alignment: .leading)
+
+            Slider(
+                value: Binding(
+                    get: { model.recipe.lutIntensity },
+                    set: { model.setLUTIntensity($0) }
+                ),
+                in: 0...1
+            )
+            .tint(.yellow)
+            .controlSize(.small)
+            .accessibilityLabel("LUT 强度")
+            .accessibilityIdentifier("lut-intensity")
+
+            Text("\(Int((model.recipe.lutIntensity * 100).rounded()))%")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.85))
+                .monospacedDigit()
+                .frame(width: 38, alignment: .trailing)
+
+            Button {
+                model.setLUTIntensity(1)
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .frame(width: 26, height: 26)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(abs(model.recipe.lutIntensity - 1) > 0.0001 ? 1 : 0.3)
+            .disabled(abs(model.recipe.lutIntensity - 1) <= 0.0001)
+            .accessibilityLabel("重置 LUT 强度")
+
+            if let item = model.selectedLUTItem, let importedID = item.importedID {
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        model.deleteImportedLUT(importedID)
+                    }
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.red.opacity(0.9))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("移除导入的 LUT")
+                .accessibilityIdentifier("lut-delete-imported")
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private func exportShareRow(url: URL) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.green)
+            Text(url.lastPathComponent)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.82))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            ShareLink(item: url) {
+                Label("分享", systemImage: "square.and.arrow.up")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.yellow)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .accessibilityIdentifier("lut-share")
+            Button {
+                model.clearExportedCube()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(width: 24, height: 24)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("收起导出结果")
+        }
+        .padding(.horizontal, 2)
     }
 }
 

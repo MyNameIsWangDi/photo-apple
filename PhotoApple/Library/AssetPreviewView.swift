@@ -17,6 +17,7 @@ struct AssetPreviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isFavorite: Bool
     @State private var showEditor = false
+    @State private var showVideoEditor = false
     @State private var showInfo: Bool
     @State private var showDeleteConfirm = false
     @State private var chromeVisible = true
@@ -72,10 +73,18 @@ struct AssetPreviewView: View {
         .fullScreenCover(isPresented: $showEditor) {
             PhotoEditorView(asset: asset)
         }
+        .fullScreenCover(isPresented: $showVideoEditor) {
+            VideoEditorView(asset: asset)
+        }
         .task(id: asset.localIdentifier) {
             refreshFavorite()
         }
         .onChange(of: showEditor) { _, editing in
+            if !editing {
+                refreshFavorite()
+            }
+        }
+        .onChange(of: showVideoEditor) { _, editing in
             if !editing {
                 refreshFavorite()
             }
@@ -170,32 +179,33 @@ struct AssetPreviewView: View {
     @ViewBuilder
     private var bottomBar: some View {
         if isVideo {
-            HStack(spacing: 12) {
-                Button {
+            HStack(spacing: 10) {
+                circleButton(systemName: "info.circle", accessibilityLabel: "查看信息") {
                     openInfo()
-                } label: {
-                    Label("查看信息", systemImage: "info.circle")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .frame(height: 46)
-                        .contentShape(.capsule)
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .accessibilityIdentifier("preview-video-info")
 
                 Button {
-                    requestDelete()
+                    showInfo = false
+                    showDeleteConfirm = false
+                    showVideoEditor = true
                 } label: {
-                    Label("删除", systemImage: "trash")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 16)
-                        .frame(height: 46)
+                    Label("编辑视频", systemImage: "waveform.path.ecg.rectangle")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 22)
+                        .frame(height: 48)
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
+                .accessibilityLabel("编辑视频")
+                .accessibilityIdentifier("preview-edit-video")
+
+                circleButton(systemName: "trash", accessibilityLabel: "删除") {
+                    requestDelete()
+                }
+                .accessibilityIdentifier("preview-video-delete")
             }
         } else {
             HStack(spacing: 12) {

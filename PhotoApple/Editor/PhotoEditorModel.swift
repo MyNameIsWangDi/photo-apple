@@ -12,6 +12,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     case crop
     case watermark
     case text
+    case lut
 
     var id: String { rawValue }
 
@@ -23,6 +24,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .crop: return "裁剪"
         case .watermark: return "水印"
         case .text: return "文字"
+        case .lut: return "LUT"
         }
     }
 
@@ -34,6 +36,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .crop: return "crop.rotate"
         case .watermark: return "rectangle.inset.filled"
         case .text: return "textformat"
+        case .lut: return "cube.transparent"
         }
     }
 
@@ -46,6 +49,94 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .crop: return "裁剪与旋转"
         case .watermark: return "添加水印边框"
         case .text: return "文字与贴纸"
+        case .lut: return "LUT 与 LOG"
+        }
+    }
+}
+
+/// LUT 面板里 LOG 还原的四个专业参数（同一时间只显示一个滑杆）。
+nonisolated enum LOGTool: String, CaseIterable, Identifiable, Sendable {
+    case exposure
+    case temperature
+    case tint
+    case strength
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .exposure: return "曝光补偿"
+        case .temperature: return "白平衡"
+        case .tint: return "色调"
+        case .strength: return "还原强度"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .exposure: return "曝光"
+        case .temperature: return "色温"
+        case .tint: return "色调"
+        case .strength: return "强度"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .exposure: return "plusminus.circle"
+        case .temperature: return "thermometer.medium"
+        case .tint: return "eyedropper"
+        case .strength: return "dial.high"
+        }
+    }
+
+    var range: ClosedRange<Double> {
+        switch self {
+        case .exposure: return -3.0...3.0
+        case .temperature: return 4000.0...10000.0
+        case .tint: return -1.0...1.0
+        case .strength: return 0.0...1.0
+        }
+    }
+
+    var neutralValue: Double {
+        switch self {
+        case .exposure: return 0
+        case .temperature: return 6500
+        case .tint: return 0
+        case .strength: return 1
+        }
+    }
+
+    func value(in recipe: EditRecipe) -> Double {
+        switch self {
+        case .exposure: return recipe.logExposure
+        case .temperature: return recipe.logTemperature
+        case .tint: return recipe.logTint
+        case .strength: return recipe.logStrength
+        }
+    }
+
+    func set(_ value: Double, in recipe: inout EditRecipe) {
+        let clamped = min(max(value, range.lowerBound), range.upperBound)
+        switch self {
+        case .exposure: recipe.logExposure = clamped
+        case .temperature: recipe.logTemperature = clamped
+        case .tint: recipe.logTint = clamped
+        case .strength: recipe.logStrength = clamped
+        }
+    }
+
+    func displayValue(_ value: Double) -> String {
+        switch self {
+        case .exposure:
+            return String(format: "%+.2f EV", value)
+        case .temperature:
+            return "\(Int(value.rounded()))K"
+        case .tint:
+            return String(format: "%+.0f", value * 100)
+        case .strength:
+            return "\(Int((value * 100).rounded()))%"
         }
     }
 }
@@ -195,6 +286,25 @@ final class PhotoEditorModel {
     var selectedPortraitTool: PortraitTool = .smooth
     var selectedOverlayID: UUID?
     var filterThumbnails: [EditPreset: UIImage] = [:]
+    var lutThumbnails: [String: UIImage] = [:]
+    var importedLUTs: [ImportedLUT] = []
+    var selectedLOGTool: LOGTool = .exposure
+    var exportedCubeURL: URL?
+    var lutStatusMessage: String?
+
+    var lutItems: [LUTItem] {
+        LUTItem.builtInItems + importedLUTs.map(LUTItem.imported)
+    }
+
+    var selectedLogProfile: LogProfile? { recipe.logProfile }
+    var selectedLUTID: String? { recipe.lutID }
+    var selectedLOGValue: Double {
+        selectedLOGTool.value(in: recipe)
+    }
+    var selectedLUTItem: LUTItem? {
+        guard let id = recipe.lutID else { return nil }
+        return lutItems.first(where: { $0.id == id })
+    }
 
     var originalImage: UIImage?
     var previewImage: UIImage?
@@ -241,6 +351,7 @@ final class PhotoEditorModel {
     private var portraitBaseline: EditRecipe?
     private var cropBaseline: EditRecipe?
     private var overlayBaseline: EditRecipe?
+    private var lutBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -273,6 +384,7 @@ final class PhotoEditorModel {
             analysis = sourceAnalysis
             faceGeometries = FaceDetector.detectAll(in: cgImage)
             generateFilterThumbnails()
+            refreshLUTLibrary()
         } else {
             errorMessage = "无法解析照片像素"
         }
@@ -301,6 +413,190 @@ final class PhotoEditorModel {
             }
         }
         filterThumbnails = results
+        generateLUTThumbnails(from: squareCI)
+    }
+
+    // MARK: - LUT & LOG
+
+    /// 载入本地导入的 LUT 列表并按需生成缩略图。
+    func refreshLUTLibrary() {
+        importedLUTs = LUTStore.shared.importedLUTs()
+        guard let originalImage else { return }
+        let side: CGFloat = 132
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            let scale = max(side / max(originalImage.size.width, 1), side / max(originalImage.size.height, 1))
+            let drawSize = CGSize(width: originalImage.size.width * scale, height: originalImage.size.height * scale)
+            let origin = CGPoint(x: (side - drawSize.width) / 2, y: (side - drawSize.height) / 2)
+            originalImage.draw(in: CGRect(origin: origin, size: drawSize))
+        }
+        if let cg = square.cgImage {
+            generateLUTThumbnails(from: CIImage(cgImage: cg))
+        }
+    }
+
+    private func generateLUTThumbnails(from squareCI: CIImage) {
+        var results: [String: UIImage] = [:]
+        for item in lutItems {
+            var sample = EditRecipe()
+            sample.lutID = item.id
+            sample.lutIntensity = 1
+            let output = sample.apply(to: squareCI, faces: [])
+            if let cg = ciContext.createCGImage(output, from: output.extent) {
+                results[item.id] = UIImage(cgImage: cg)
+            }
+        }
+        lutThumbnails = results
+    }
+
+    /// 打开 LUT 面板时记录基准，整段 LUT / LOG 编辑合并为一条撤销记录。
+    func beginLUTEditing() {
+        lutBaseline = recipe
+        sliderBaseline = nil
+        lutStatusMessage = nil
+    }
+
+    func endLUTEditing() {
+        guard let baseline = lutBaseline else { return }
+        lutBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    func cancelLUTEditing() {
+        guard let baseline = lutBaseline else { return }
+        lutBaseline = nil
+        recipe = baseline
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func selectLogProfile(_ profile: LogProfile?) {
+        guard recipe.logProfile != profile else { return }
+        if lutBaseline == nil { lutBaseline = recipe }
+        var updated = recipe
+        updated.logProfile = profile
+        if profile != nil {
+            updated.logStrength = 1
+        } else {
+            updated.logExposure = 0
+            updated.logTemperature = 6500
+            updated.logTint = 0
+            updated.logStrength = 1
+        }
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func setLOGTool(_ value: Double) {
+        setLOGValue(selectedLOGTool, value)
+    }
+
+    func setLOGValue(_ tool: LOGTool, _ value: Double) {
+        guard recipe.logProfile != nil else { return }
+        if lutBaseline == nil { lutBaseline = recipe }
+        var updated = recipe
+        tool.set(value, in: &updated)
+        guard updated != recipe else { return }
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func resetLOGTool() {
+        guard recipe.logProfile != nil else { return }
+        setLOGTool(selectedLOGTool.neutralValue)
+    }
+
+    func selectLUT(_ id: String?) {
+        guard recipe.lutID != id else { return }
+        if lutBaseline == nil { lutBaseline = recipe }
+        var updated = recipe
+        updated.lutID = id
+        updated.lutIntensity = id == nil ? 1 : min(max(recipe.lutIntensity, 0.01), 1)
+        if id != nil && recipe.lutIntensity <= 0.001 {
+            updated.lutIntensity = 1
+        }
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func setLUTIntensity(_ value: Double) {
+        guard recipe.lutID != nil else { return }
+        let clamped = min(max(value, 0), 1)
+        guard abs(recipe.lutIntensity - clamped) > 0.0001 else { return }
+        if lutBaseline == nil { lutBaseline = recipe }
+        var updated = recipe
+        updated.lutIntensity = clamped
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func resetLUTAndLog() {
+        guard recipe.hasProColorLook || recipe.logProfile != nil else { return }
+        if lutBaseline == nil { lutBaseline = recipe }
+        var updated = recipe
+        updated.lutID = nil
+        updated.lutIntensity = 1
+        updated.logProfile = nil
+        updated.logExposure = 0
+        updated.logTemperature = 6500
+        updated.logTint = 0
+        updated.logStrength = 1
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func importLUT(from url: URL) {
+        do {
+            let item = try LUTStore.shared.importCube(from: url)
+            refreshLUTLibrary()
+            selectLUT(item.listID)
+            lutStatusMessage = "已导入「\(item.name)」· \(item.dimension)³"
+            statusMessage = "已导入 LUT「\(item.name)」"
+        } catch {
+            errorMessage = "导入 LUT 失败：\(error.localizedDescription)"
+        }
+    }
+
+    func deleteImportedLUT(_ id: UUID) {
+        let listID = id.uuidString
+        let wasSelected = recipe.lutID == listID
+        LUTStore.shared.deleteImported(id)
+        importedLUTs = LUTStore.shared.importedLUTs()
+        if wasSelected {
+            var updated = recipe
+            updated.lutID = nil
+            updated.lutIntensity = 1
+            recipe = updated
+        }
+        refreshLUTLibrary()
+        if wasSelected {
+            exportedCubeURL = nil
+            rerender()
+        }
+        lutStatusMessage = "已移除导入的 LUT"
+        statusMessage = "已移除导入的 LUT"
+    }
+
+    func exportLookCube() {
+        do {
+            let url = try LUTCubeExporter.exportCube(recipe: recipe)
+            exportedCubeURL = url
+            lutStatusMessage = "已生成 \(url.lastPathComponent)"
+            statusMessage = "已导出 \(url.lastPathComponent)，点「分享」保存到文件"
+        } catch {
+            errorMessage = "导出 LUT 失败：\(error.localizedDescription)"
+        }
+    }
+
+    func clearExportedCube() {
+        exportedCubeURL = nil
     }
 
     // MARK: - Adjustments
@@ -682,6 +978,8 @@ final class PhotoEditorModel {
         portraitBaseline = nil
         cropBaseline = nil
         overlayBaseline = nil
+        lutBaseline = nil
+        exportedCubeURL = nil
         rerender()
     }
 
@@ -696,6 +994,8 @@ final class PhotoEditorModel {
         portraitBaseline = nil
         cropBaseline = nil
         overlayBaseline = nil
+        lutBaseline = nil
+        exportedCubeURL = nil
         rerender()
     }
 
@@ -730,6 +1030,8 @@ final class PhotoEditorModel {
         sliderBaseline = nil
         cropBaseline = nil
         overlayBaseline = nil
+        lutBaseline = nil
+        exportedCubeURL = nil
         recipe = newRecipe
         activePreset = preset
         rerender()
