@@ -60,7 +60,7 @@ jobs:
 
           DEVICE_TYPE="iPhone 17 Pro"
           if ! xcrun simctl list devicetypes | grep -q "iPhone 17 Pro ("; then
-            DEVICE_TYPE=$(xcrun simctl list devicetypes | python3 -c "import sys,re; ts=[re.match(r'^(iPhone[^(]+) \(', l).group(1).strip() for l in sys.stdin if l.startswith('iPhone') and '(' in l]; print(ts[-1] if ts else '')")
+            DEVICE_TYPE=$(xcrun simctl list devicetypes | python3 -c "import sys,re; ts=[re.match(r'^(iPhone[^(]+) \\(', l).group(1).strip() for l in sys.stdin if l.startswith('iPhone') and '(' in l]; print(ts[-1] if ts else '')")
           fi
           echo "Selected device type: $DEVICE_TYPE"
 
@@ -178,42 +178,53 @@ jobs:
           mkdir -p screenshots
           shoot() {
             local name="$1"
-            sleep "${2:-3}"
-            xcrun simctl io "$UDID" screenshot "screenshots/${name}.png" >/dev/null 2>&1 || echo "::warning::screenshot ${name} failed"
+            local wait_seconds="${2:-6}"
+            sleep "$wait_seconds"
+            local out="screenshots/${name}.png"
+            for attempt in 1 2 3; do
+              xcrun simctl io "$UDID" screenshot "$out" >/dev/null 2>&1 || echo "::warning::screenshot ${name} failed"
+              local size=0
+              if [ -f "$out" ]; then size=$(stat -f%z "$out" 2>/dev/null || echo 0); fi
+              if [ "$size" -ge 150000 ]; then
+                return 0
+              fi
+              echo "::warning::screenshot ${name} looks blank (${size} bytes), retrying ($attempt/3)"
+              sleep 3
+            done
           }
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=camera xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 01-camera 4
+          shoot 01-camera 6
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 02-library 7
+          shoot 02-library 8
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 03-editor 7
+          shoot 03-editor 8
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_CROP=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
           shoot 04-crop 9
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=settings xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 05-settings 4
+          shoot 05-settings 9
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_LIBRARY_SCOPE=months xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 06-library-months 5
+          shoot 06-library-months 9
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_LIBRARY_SCOPE=years xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 07-library-years 5
+          shoot 07-library-years 7
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_LIBRARY_COLUMNS=4 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 08-library-zoom 6
+          shoot 08-library-zoom 7
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_LIBRARY_COLUMNS=12 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 09-library-dense 6
+          shoot 09-library-dense 7
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=camera SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_TOOLS=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 10-camera-tools 4
+          shoot 10-camera-tools 8
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_PREVIEW=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 11-preview 8
+          shoot 11-preview 9
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_WATERMARK=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
           shoot 12-watermark 11
@@ -225,7 +236,7 @@ jobs:
           shoot 14-collage 12
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_PRESET=cinematic xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
-          shoot 15-filters 9
+          shoot 15-filters 10
 
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_WATERMARK=1 SIMCTL_CHILD_PHOTOAPPLE_WATERMARK_STYLE=magazine xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
           shoot 16-watermark-magazine 11
