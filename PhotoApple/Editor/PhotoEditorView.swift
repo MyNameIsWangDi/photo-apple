@@ -8,6 +8,8 @@ struct PhotoEditorView: View {
 
     @State private var model: PhotoEditorModel
     @State private var draftText = ""
+    @State private var showsCompareHint = false
+    @State private var compareHintTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     init(asset: PHAsset) {
@@ -62,6 +64,32 @@ struct PhotoEditorView: View {
             try? await Task.sleep(for: .seconds(2.6))
             if Task.isCancelled { return }
             model.savedMessage = nil
+        }
+        .onChange(of: model.recipe) { _, _ in
+            flashCompareHint()
+        }
+        .onDisappear {
+            compareHintTask?.cancel()
+        }
+    }
+
+    /// 编辑参数变化时短暂提示“按住画面对比原图”，随后自动淡出，避免长期遮挡水印、边框与叠加文字。
+    private func flashCompareHint() {
+        compareHintTask?.cancel()
+        // 水印、裁剪、文字模式各有自己的状态提示，不再叠加对比提示。
+        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait else {
+            showsCompareHint = false
+            return
+        }
+        withAnimation(.snappy(duration: 0.2)) {
+            showsCompareHint = true
+        }
+        compareHintTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) {
+                showsCompareHint = false
+            }
         }
     }
 
@@ -291,7 +319,7 @@ struct PhotoEditorView: View {
                 .padding(.vertical, 4)
                 .background(.black.opacity(0.35), in: .capsule)
                 .allowsHitTesting(false)
-        } else if !model.recipe.isIdentity, model.errorMessage == nil, model.savedMessage == nil {
+        } else if showsCompareHint, !model.recipe.isIdentity, model.errorMessage == nil, model.savedMessage == nil {
             Text("按住画面对比原图")
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.72))
