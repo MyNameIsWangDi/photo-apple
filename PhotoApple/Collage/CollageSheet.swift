@@ -134,7 +134,7 @@ final class CollageModel {
     }
 }
 
-private final class ImageResumeBox: @unchecked Sendable {
+nonisolated private final class ImageResumeBox: @unchecked Sendable {
     private let lock = NSLock()
     private var resumed = false
 
@@ -147,7 +147,7 @@ private final class ImageResumeBox: @unchecked Sendable {
     }
 }
 
-private final class CollageImageBox: @unchecked Sendable {
+nonisolated private final class CollageImageBox: @unchecked Sendable {
     let image: UIImage
 
     init(image: UIImage) {

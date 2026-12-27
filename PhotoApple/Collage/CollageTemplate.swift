@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 
 /// 拼图模板：每个模板给出固定画幅、背景色与 1～9 个槽位的归一化布局。
-enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
+nonisolated enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
     case grid4
     case hero
     case magazine

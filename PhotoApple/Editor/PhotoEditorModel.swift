@@ -478,7 +478,7 @@ final class PhotoEditorModel {
 
         statusMessage = "正在生成实况照片…"
         do {
-            try await LivePhotoExporter.exportCopy(of: asset, recipe: recipe, face: faceGeometry)
+            try await LivePhotoExporter.exportCopy(of: PhotoAssetBox(asset: asset), recipe: recipe, face: faceGeometry)
             savedMessage = "已保存为新实况照片，原图未修改"
         } catch {
             errorMessage = "保存实况失败：\(error.localizedDescription)"

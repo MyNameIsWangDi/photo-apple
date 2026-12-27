@@ -36,8 +36,7 @@ nonisolated final class CreatedAssetBox: @unchecked Sendable {
 /// 实况照片导出：先复制一份原始实况资源，再用 PHLivePhotoEditingContext 把配方同步渲染到静帧与动态视频，
 /// 最后以非破坏方式写回副本，原实况保持不变。
 nonisolated enum LivePhotoExporter {
-    static func exportCopy(of asset: PHAsset, recipe: EditRecipe, face: FaceGeometry?) async throws {
-        let assetBox = PhotoAssetBox(asset: asset)
+    static func exportCopy(of assetBox: PhotoAssetBox, recipe: EditRecipe, face: FaceGeometry?) async throws {
         let resources = PHAssetResource.assetResources(for: assetBox.asset)
         guard let photoResource = resources.first(where: { $0.type == .photo }),
               let videoResource = resources.first(where: { $0.type == .pairedVideo }) else {
@@ -72,7 +71,7 @@ nonisolated enum LivePhotoExporter {
         }
 
         do {
-            guard let input = await editingInput(for: copyAsset),
+            guard let input = await editingInput(for: PhotoAssetBox(asset: copyAsset)),
                   input.mediaSubtypes.contains(.photoLive),
                   let context = PHLivePhotoEditingContext(livePhotoEditingInput: input) else {
                 throw LivePhotoExporterError.invalidEditingInput
@@ -116,8 +115,7 @@ nonisolated enum LivePhotoExporter {
         }
     }
 
-    private static func editingInput(for asset: PHAsset) async -> PHContentEditingInput? {
-        let box = PhotoAssetBox(asset: asset)
+    private static func editingInput(for box: PhotoAssetBox) async -> PHContentEditingInput? {
         let result: EditingInputBox = await withCheckedContinuation { continuation in
             let options = PHContentEditingInputRequestOptions()
             options.isNetworkAccessAllowed = true
@@ -130,8 +128,9 @@ nonisolated enum LivePhotoExporter {
 
     private static func deleteAsset(_ asset: PHAsset) async {
         let box = PhotoAssetBox(asset: asset)
+        let boxValue = box
         try? await PHPhotoLibrary.shared().performChanges {
-            PHAssetChangeRequest.deleteAssets([box.asset] as NSArray)
+            PHAssetChangeRequest.deleteAssets([boxValue.asset] as NSArray)
         }
     }
 }

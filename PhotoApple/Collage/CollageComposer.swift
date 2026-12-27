@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 
 /// 将多张图片按模板合成为固定画幅的拼图，直接输出 UIImage 供预览与保存。
-enum CollageComposer {
+nonisolated enum CollageComposer {
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
