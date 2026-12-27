@@ -23,7 +23,6 @@ nonisolated enum LUTCubeExporter {
         color.cropAspect = .original
         color.rotateQuarterTurns = 0
         color.flipHorizontal = false
-        color.flipVertical = false
         color.straighten = 0
         color.clarity = 0
         color.glow = 0
@@ -76,15 +75,13 @@ nonisolated enum LUTCubeExporter {
 
         let colorSpace = CubeRenderer.sRGBColorSpace
         let inputData = input.withUnsafeBufferPointer { Data(buffer: $0) }
-        guard let inputImage = CIImage(
+        let inputImage = CIImage(
             bitmapData: inputData,
             bytesPerRow: width * MemoryLayout<Float>.size * 4,
             size: CGSize(width: width, height: height),
             format: .RGBAf,
             colorSpace: colorSpace
-        ) else {
-            throw LUTExportError.renderFailed
-        }
+        )
 
         let colorRecipe = colorOnly(recipe: recipe)
         let outputImage = colorRecipe.apply(to: inputImage)
@@ -158,13 +155,13 @@ nonisolated enum LUTCubeExporter {
             0, 1, 0, 1, 0, 1, 0, 1
         ]
         let inputData = probe.withUnsafeBufferPointer { Data(buffer: $0) }
-        guard let image = CIImage(
+        let image = CIImage(
             bitmapData: inputData,
             bytesPerRow: rowBytes,
             size: CGSize(width: 2, height: 2),
             format: .RGBAf,
             colorSpace: colorSpace
-        ) else { return true }
+        )
         var out = [Float](repeating: 0, count: 16)
         let context = CIContext(options: [.workingColorSpace: colorSpace])
         context.render(

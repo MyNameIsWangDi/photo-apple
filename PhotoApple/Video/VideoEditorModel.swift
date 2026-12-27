@@ -268,7 +268,7 @@ final class VideoEditorModel {
             let upper = max(self.trimEnd - 0.06, self.recipe.trimStart)
             let clamped = max(self.recipe.trimStart, min(current, upper))
             let nudged = CMTime(seconds: clamped + 0.004, preferredTimescale: 600)
-            player.seek(to: nudged, toleranceBefore: .zero, toleranceAfter: .zero)
+            _ = await player.seek(to: nudged, toleranceBefore: .zero, toleranceAfter: .zero)
         }
     }
 

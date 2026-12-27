@@ -189,3 +189,23 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
         return max(trimEnd - trimStart, 0)
     }
 }
+extension LOGTool {
+    func value(in recipe: VideoEditRecipe) -> Double {
+        switch self {
+        case .exposure: return recipe.logExposure
+        case .temperature: return recipe.logTemperature
+        case .tint: return recipe.logTint
+        case .strength: return recipe.logStrength
+        }
+    }
+
+    func set(_ value: Double, in recipe: inout VideoEditRecipe) {
+        let clamped = min(max(value, range.lowerBound), range.upperBound)
+        switch self {
+        case .exposure: recipe.logExposure = clamped
+        case .temperature: recipe.logTemperature = clamped
+        case .tint: recipe.logTint = clamped
+        case .strength: recipe.logStrength = clamped
+        }
+    }
+}
