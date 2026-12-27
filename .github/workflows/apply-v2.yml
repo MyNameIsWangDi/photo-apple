@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   actions: write
+  issues: write
 
 jobs:
   apply:
@@ -22,24 +23,46 @@ jobs:
         env:
           DISPATCH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          curl -sL --retry 3 -o /tmp/v2-src.zip "https://aka.doubaocdn.com/s/pdFW2tAHsf"
-          rm -rf /tmp/v2src && mkdir -p /tmp/v2src
-          unzip -o -q /tmp/v2-src.zip -d /tmp/v2src
-          cd /tmp/v2src
-          find . -type f \( -name '*.swift' -o -name '*.yml' \) | while read -r f; do
-            rel="${f#./}"
-            mkdir -p "$GITHUB_WORKSPACE/$(dirname "$rel")"
-            cp "$f" "$GITHUB_WORKSPACE/$rel"
-          done
-          cd "$GITHUB_WORKSPACE"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/workflows/ios.yml PhotoApple PhotoAppleTests
-          if git diff --cached --quiet; then
-            echo "No source changes to commit"
-          else
-            git commit -m "V2.0: Portrait retouch, 19 ambience presets with intensity, magazine/ticket/festival frames, collage templates, Live Photo export"
-            git push origin HEAD:main
+          set +e
+          (
+            set -euo pipefail
+            echo "== download =="
+            curl -sSL --retry 3 --max-time 60 -o /tmp/v2-src.zip "https://aka.doubaocdn.com/s/pdFW2tAHsf"
+            ls -la /tmp/v2-src.zip
+            rm -rf /tmp/v2src && mkdir -p /tmp/v2src
+            unzip -o -q /tmp/v2-src.zip -d /tmp/v2src
+            cd /tmp/v2src
+            find . -type f \( -name '*.swift' -o -name '*.yml' \) | while read -r f; do
+              rel="${f#./}"
+              mkdir -p "$GITHUB_WORKSPACE/$(dirname "$rel")"
+              cp "$f" "$GITHUB_WORKSPACE/$rel"
+            done
+            cd "$GITHUB_WORKSPACE"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/workflows/ios.yml PhotoApple PhotoAppleTests
+            git status --short
+            if git diff --cached --quiet; then
+              echo "No source changes to commit"
+            else
+              git commit -m "V2.0: Portrait retouch, 19 ambience presets with intensity, magazine/ticket/festival frames, collage templates, Live Photo export"
+              echo "== push =="
+              git push origin HEAD:main
+            fi
+            echo "== dispatch =="
+            curl -sS -X POST -H "Authorization: Bearer ${DISPATCH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ios.yml/dispatches" -d '{"ref":"main"}'
+            echo "APPLY_OK"
+          ) > /tmp/run.log 2>&1
+          code=$?
+          cat /tmp/run.log
+          echo "exit=$code"
+          if [ "$code" -ne 0 ]; then
+            python3 - <<'PY'
+import json, os, urllib.request
+log = open('/tmp/run.log', 'r', errors='replace').read()[-12000:]
+body = json.dumps({'title': 'apply-v2 failure debug', 'body': '```\n' + log + '\n```'}).encode()
+req = urllib.request.Request(f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/issues", data=body, headers={'Authorization': 'Bearer ' + os.environ['DISPATCH_TOKEN'], 'Accept': 'application/vnd.github+json'})
+print(urllib.request.urlopen(req).status)
+PY
+            exit "$code"
           fi
-          curl -sS -X POST -H "Authorization: Bearer ${DISPATCH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ios.yml/dispatches" -d '{"ref":"main"}'
