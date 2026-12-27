@@ -250,6 +250,21 @@ jobs:
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_ADJUST=1 SIMCTL_CHILD_PHOTOAPPLE_ADJUST_TOOL=glow xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
           shoot 19-adjust 12
 
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_LUT=1 SIMCTL_CHILD_PHOTOAPPLE_LUT_ID=builtin.kodakFilm SIMCTL_CHILD_PHOTOAPPLE_LUT_INTENSITY=0.85 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 20-lut-panel 13
+
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_LUT=1 SIMCTL_CHILD_PHOTOAPPLE_LUT_PROFILE=appleLog SIMCTL_CHILD_PHOTOAPPLE_LOG_EXPOSURE=0.0 SIMCTL_CHILD_PHOTOAPPLE_LOG_TEMPERATURE=6800 SIMCTL_CHILD_PHOTOAPPLE_LUT_ID=none SIMCTL_CHILD_PHOTOAPPLE_LOG_TOOL=exposure xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 21-log-convert 13
+
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_VIDEO_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_VIDEO_LOG_PROFILE=appleLog SIMCTL_CHILD_PHOTOAPPLE_VIDEO_LOG_EXPOSURE=0.15 SIMCTL_CHILD_PHOTOAPPLE_VIDEO_LOG_TEMPERATURE=6800 SIMCTL_CHILD_PHOTOAPPLE_VIDEO_TAB=log SIMCTL_CHILD_PHOTOAPPLE_VIDEO_AT=0.8 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 22-video-editor-log 15
+
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_VIDEO_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_VIDEO_LUT=builtin.tealOrange SIMCTL_CHILD_PHOTOAPPLE_VIDEO_LUT_INTENSITY=0.85 SIMCTL_CHILD_PHOTOAPPLE_VIDEO_TAB=lut SIMCTL_CHILD_PHOTOAPPLE_VIDEO_AT=0.8 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 23-video-editor-lut 15
+
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=camera SIMCTL_CHILD_PHOTOAPPLE_CAMERA_MODE=video SIMCTL_CHILD_PHOTOAPPLE_CAMERA_LOG=1 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 24-camera-log 8
+
           xcrun simctl status_bar "$UDID" clear || true
           ls -la screenshots
 
@@ -270,8 +285,8 @@ jobs:
           set -euo pipefail
           if [ -d screenshots ] && [ "$(ls -A screenshots 2>/dev/null | wc -l | tr -d ' ')" != "0" ]; then
             zip -qry PhotoApple-screenshots.zip screenshots
-            TAG="v2.1.0"
-            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "PhotoApple V2.1" --notes "Inline no-popup workbench, 15 adjust tools, multi-face makeup, text overlays, collage styling, inline camera tray" || true
+            TAG="v2.2.0"
+            gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "PhotoApple V2.2" --notes "Pro LUT pipeline (12 cinematic LUTs, .cube import/export, intensity), LOG conversion (Apple Log / S-Log3 / V-Log / C-Log3 / D-Log / F-Log2), video LOG color editor with trim/mute/export, Apple Log capture toggle" || true
             for i in 1 2 3 4 5; do gh release upload "$TAG" PhotoApple-screenshots.zip --clobber && break || sleep 3; done
           fi
 
@@ -344,6 +359,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v2.1.0"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "PhotoApple V2.1" --notes "Inline no-popup workbench, 15 adjust tools, multi-face makeup, text overlays, collage styling, inline camera tray" || true
+          TAG="v2.2.0"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "PhotoApple V2.2" --notes "Pro LUT pipeline (12 cinematic LUTs, .cube import/export, intensity), LOG conversion (Apple Log / S-Log3 / V-Log / C-Log3 / D-Log / F-Log2), video LOG color editor with trim/mute/export, Apple Log capture toggle" || true
           for i in 1 2 3 4 5; do gh release upload "$TAG" PhotoApple-unsigned.ipa --clobber && break || sleep 3; done
