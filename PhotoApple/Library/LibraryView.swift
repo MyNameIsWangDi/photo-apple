@@ -56,6 +56,9 @@ struct LibraryView: View {
             #endif
             await model.refresh()
             #if DEBUG
+            if await DebugMediaSeeder.seedIfNeeded() {
+                await model.refresh()
+            }
             await openPreviewForScreenshotIfNeeded()
             await openEditorForScreenshotIfNeeded()
             await openCollageForScreenshotIfNeeded()
@@ -145,14 +148,23 @@ struct LibraryView: View {
         }
     }
 
-    /// CI 截图场景：自动打开第一张照片的编辑页。
+    /// CI 截图优先使用带人脸的样张，让人像精修、滤镜与水印截图更真实。
+    @MainActor
+    private func preferredScreenshotAsset() -> PHAsset? {
+        if let portrait = DebugMediaSeeder.portraitAsset() {
+            return portrait
+        }
+        return model.filteredAssets.first(where: { $0.mediaType == .image })
+    }
+
+    /// CI 截图场景：自动打开一张照片的编辑页。
     @MainActor
     private func openEditorForScreenshotIfNeeded() async {
         guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_EDITOR"] == "1" else { return }
         // 图库首次刷新、相册授权与缩略图加载存在异步延迟，轮询等待第一张图片出现
         for _ in 0..<25 {
             if editingAsset != nil { return }
-            if let asset = model.filteredAssets.first(where: { $0.mediaType == .image }) {
+            if let asset = preferredScreenshotAsset() {
                 editingAsset = SelectedAsset(asset: asset)
                 return
             }
@@ -160,26 +172,34 @@ struct LibraryView: View {
         }
     }
 
-    /// CI 截图场景：自动打开第一张照片的预览页，验证「点击即预览」流程。
+    /// CI 截图场景：自动打开一张照片的预览页，验证「点击即预览」流程。
     @MainActor
     private func openPreviewForScreenshotIfNeeded() async {
         guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_PREVIEW"] == "1" else { return }
         for _ in 0..<25 {
             if previewAsset != nil { return }
-            if let asset = model.filteredAssets.first(where: { $0.mediaType == .image }) {
+            if let asset = preferredScreenshotAsset() {
                 previewAsset = SelectedAsset(asset: asset)
                 return
             }
             try? await Task.sleep(for: .milliseconds(400))
         }
     }
-    /// CI 截图场景：自动选取前 3 张照片并打开拼图面板。
+    /// CI 截图场景：自动选取前 3 张照片（优先后人像样张）并打开拼图面板。
     @MainActor
     private func openCollageForScreenshotIfNeeded() async {
         guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_COLLAGE"] == "1" else { return }
         for _ in 0..<25 {
             if collageRequest != nil { return }
             let images = model.filteredAssets.filter { $0.mediaType == .image }
+            if let portrait = DebugMediaSeeder.portraitAsset(),
+               let portraitInLibrary = images.first(where: { $0.localIdentifier == portrait.localIdentifier }) {
+                let rest = images.filter { $0.localIdentifier != portrait.localIdentifier }
+                if rest.count >= 2 {
+                    collageRequest = CollageRequest(assets: [portraitInLibrary] + Array(rest.prefix(2)))
+                    return
+                }
+            }
             if images.count >= 3 {
                 collageRequest = CollageRequest(assets: Array(images.prefix(3)))
                 return
