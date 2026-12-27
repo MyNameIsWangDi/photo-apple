@@ -17,14 +17,15 @@ jobs:
       - name: Apply source fixes
         run: |
           set -euo pipefail
-          curl -fsSL "https://aka.doubaocdn.com/s/Iw5lz71egk" -o v3.zip
-          unzip -o v3.zip -d .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          curl -fsSL "https://aka.doubaocdn.com/s/Iw5lz71egk" -o v3.zip
+          unzip -o v3.zip -d .
           git add PhotoApple
           if git diff --cached --quiet; then
             echo "No source changes to commit"
           else
             git commit -m "fix: Swift 6 isolation and PhotoKit sendability in new features"
-            git push
+            git pull --rebase origin main
+            git push origin HEAD:main
           fi
