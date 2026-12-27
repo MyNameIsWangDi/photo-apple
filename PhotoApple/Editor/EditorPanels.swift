@@ -9,19 +9,30 @@ struct AdjustPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 22) {
-                    ForEach(EditTool.allCases) { tool in
-                        FlatTabButton(title: tool.title, isSelected: model.selectedTool == tool) {
-                            withAnimation(.snappy(duration: 0.2)) {
-                                model.selectedTool = tool
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 22) {
+                        ForEach(EditTool.allCases) { tool in
+                            FlatTabButton(title: tool.title, isSelected: model.selectedTool == tool) {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    model.selectedTool = tool
+                                }
                             }
+                            .accessibilityLabel(tool.title)
+                            .id(tool.id)
                         }
-                        .accessibilityLabel(tool.title)
+                    }
+                    .padding(.horizontal, 20)
+                    .frame(height: 38)
+                }
+                .onAppear {
+                    proxy.scrollTo(model.selectedTool.id, anchor: .center)
+                }
+                .onChange(of: model.selectedTool) { _, tool in
+                    withAnimation(.snappy(duration: 0.2)) {
+                        proxy.scrollTo(tool.id, anchor: .center)
                     }
                 }
-                .padding(.horizontal, 20)
-                .frame(height: 38)
             }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
@@ -168,14 +179,30 @@ struct FilterPanel: View {
             categoryRow
 
             VStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(visiblePresets) { preset in
-                            presetThumbnail(preset)
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(visiblePresets) { preset in
+                                presetThumbnail(preset)
+                                    .id(preset.id)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 4)
+                    }
+                    .onAppear {
+                        scrollToActivePreset(proxy)
+                    }
+                    .onChange(of: model.activePreset) { _, _ in
+                        withAnimation(.snappy(duration: 0.2)) {
+                            scrollToActivePreset(proxy)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 4)
+                    .onChange(of: category) { _, _ in
+                        withAnimation(.snappy(duration: 0.2)) {
+                            scrollToActivePreset(proxy)
+                        }
+                    }
                 }
 
                 if model.showsPresetIntensity {
@@ -200,21 +227,38 @@ struct FilterPanel: View {
         .animation(.snappy(duration: 0.2), value: model.showsPresetIntensity)
     }
 
+    private func scrollToActivePreset(_ proxy: ScrollViewProxy) {
+        let active = model.activePreset
+        let target: EditPreset
+        if let active, visiblePresets.contains(active) {
+            target = active
+        } else {
+            target = .original
+        }
+        proxy.scrollTo(target.id, anchor: .center)
+    }
+
     private var categoryRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 22) {
-                ForEach(PresetCategory.allCases) { item in
-                    FlatTabButton(title: item.title, isSelected: category == item) {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            category = item
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 22) {
+                    ForEach(PresetCategory.allCases) { item in
+                        FlatTabButton(title: item.title, isSelected: category == item) {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                category = item
+                            }
                         }
+                        // 分类标签与滤镜预设可能同名（如“胶片”），补充前缀避免无障碍元素重名。
+                        .accessibilityLabel("分类 \(item.title)")
+                        .id(item.id)
                     }
-                    // 分类标签与滤镜预设可能同名（如“胶片”），补充前缀避免无障碍元素重名。
-                    .accessibilityLabel("分类 \(item.title)")
                 }
+                .padding(.horizontal, 20)
+                .frame(height: 38)
             }
-            .padding(.horizontal, 20)
-            .frame(height: 38)
+            .onAppear {
+                proxy.scrollTo(category.id, anchor: .center)
+            }
         }
         .overlay(alignment: .bottom) {
             Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
@@ -674,20 +718,31 @@ struct WatermarkPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 22) {
-                    ForEach(WatermarkFrameStyle.allCases) { style in
-                        let isSelected = settings.style == style
-                        FlatTabButton(title: style.title, isSelected: isSelected) {
-                            withAnimation(.snappy(duration: 0.2)) {
-                                model.setWatermarkStyle(style)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 22) {
+                        ForEach(WatermarkFrameStyle.allCases) { style in
+                            let isSelected = settings.style == style
+                            FlatTabButton(title: style.title, isSelected: isSelected) {
+                                withAnimation(.snappy(duration: 0.2)) {
+                                    model.setWatermarkStyle(style)
+                                }
                             }
+                            .accessibilityLabel(style.title)
+                            .id(style.id)
                         }
-                        .accessibilityLabel(style.title)
+                    }
+                    .padding(.horizontal, 20)
+                    .frame(height: 38)
+                }
+                .onAppear {
+                    proxy.scrollTo(settings.style.id, anchor: .center)
+                }
+                .onChange(of: settings.style) { _, style in
+                    withAnimation(.snappy(duration: 0.2)) {
+                        proxy.scrollTo(style.id, anchor: .center)
                     }
                 }
-                .padding(.horizontal, 20)
-                .frame(height: 38)
             }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
@@ -1422,28 +1477,45 @@ struct LUTPanel: View {
     }
 
     private var logProfileRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 20) {
-                logChip(title: "关闭", subtitle: "普通素材", selected: model.recipe.logProfile == nil, identifier: "log-chip-none") {
-                    model.selectLogProfile(nil)
-                }
-                ForEach(LogProfile.allCases) { profile in
-                    logChip(
-                        title: profile.shortTitle,
-                        subtitle: profile.gamut,
-                        selected: model.recipe.logProfile == profile,
-                        identifier: "log-chip-\(profile.rawValue)"
-                    ) {
-                        model.selectLogProfile(profile)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 20) {
+                    logChip(title: "关闭", subtitle: "普通素材", selected: model.recipe.logProfile == nil, identifier: "log-chip-none") {
+                        model.selectLogProfile(nil)
+                    }
+                    ForEach(LogProfile.allCases) { profile in
+                        logChip(
+                            title: profile.shortTitle,
+                            subtitle: profile.gamut,
+                            selected: model.recipe.logProfile == profile,
+                            identifier: "log-chip-\(profile.rawValue)"
+                        ) {
+                            model.selectLogProfile(profile)
+                        }
                     }
                 }
+                .padding(.horizontal, 20)
+                .frame(height: 36)
             }
-            .padding(.horizontal, 20)
-            .frame(height: 36)
+            .onAppear {
+                proxy.scrollTo(logScrollID, anchor: .center)
+            }
+            .onChange(of: model.recipe.logProfile) { _, _ in
+                withAnimation(.snappy(duration: 0.2)) {
+                    proxy.scrollTo(logScrollID, anchor: .center)
+                }
+            }
         }
         .overlay(alignment: .bottom) {
             Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
         }
+    }
+
+    private var logScrollID: String {
+        if let profile = model.recipe.logProfile {
+            return "log-chip-\(profile.rawValue)"
+        }
+        return "log-chip-none"
     }
 
     private func logChip(title: String, subtitle: String, selected: Bool, identifier: String, action: @escaping () -> Void) -> some View {
@@ -1455,37 +1527,49 @@ struct LUTPanel: View {
         .accessibilityLabel("LOG \(title)")
         .accessibilityHint(subtitle)
         .accessibilityIdentifier(identifier)
+        .id(identifier)
     }
 
     private var logControlRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                ForEach(LOGTool.allCases) { tool in
-                    let selected = model.selectedLOGTool == tool
-                    Button {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            model.selectedLOGTool = tool
-                        }
-                    } label: {
-                        Text("\(tool.shortTitle) \(tool.displayValue(tool.value(in: model.recipe)))")
-                            .font(.system(size: 11.5, weight: selected ? .bold : .medium))
-                            .foregroundStyle(selected ? EditorPalette.yellow : Color.white.opacity(0.56))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .frame(height: 32)
-                            .overlay(alignment: .bottom) {
-                                if selected {
-                                    Rectangle().fill(EditorPalette.yellow).frame(height: 2)
-                                }
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    ForEach(LOGTool.allCases) { tool in
+                        let selected = model.selectedLOGTool == tool
+                        Button {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                model.selectedLOGTool = tool
                             }
-                            .contentShape(.rect)
+                        } label: {
+                            Text("\(tool.shortTitle) \(tool.displayValue(tool.value(in: model.recipe)))")
+                                .font(.system(size: 11.5, weight: selected ? .bold : .medium))
+                                .foregroundStyle(selected ? EditorPalette.yellow : Color.white.opacity(0.56))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .frame(height: 32)
+                                .overlay(alignment: .bottom) {
+                                    if selected {
+                                        Rectangle().fill(EditorPalette.yellow).frame(height: 2)
+                                    }
+                                }
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("LOG \(tool.title)")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .id(tool.id)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("LOG \(tool.title)")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+                .frame(height: 32)
+            }
+            .onAppear {
+                proxy.scrollTo(model.selectedLOGTool.id, anchor: .center)
+            }
+            .onChange(of: model.selectedLOGTool) { _, tool in
+                withAnimation(.snappy(duration: 0.2)) {
+                    proxy.scrollTo(tool.id, anchor: .center)
                 }
             }
-            .frame(height: 32)
         }
     }
 
@@ -1576,30 +1660,44 @@ struct LUTPanel: View {
     }
 
     private var lutThumbnailRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                lutThumbnail(
-                    id: nil,
-                    title: "原片",
-                    image: model.filterThumbnails[.original],
-                    isSelected: model.recipe.lutID == nil,
-                    isImported: false,
-                    identifier: "lut-thumb-none"
-                )
-                ForEach(model.lutItems) { item in
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
                     lutThumbnail(
-                        id: item.id,
-                        title: item.title,
-                        image: model.lutThumbnails[item.id],
-                        isSelected: model.recipe.lutID == item.id,
-                        isImported: item.importedID != nil,
-                        identifier: "lut-thumb-\(item.id)"
+                        id: nil,
+                        title: "原片",
+                        image: model.filterThumbnails[.original],
+                        isSelected: model.recipe.lutID == nil,
+                        isImported: false,
+                        identifier: "lut-thumb-none"
                     )
+                    ForEach(model.lutItems) { item in
+                        lutThumbnail(
+                            id: item.id,
+                            title: item.title,
+                            image: model.lutThumbnails[item.id],
+                            isSelected: model.recipe.lutID == item.id,
+                            isImported: item.importedID != nil,
+                            identifier: "lut-thumb-\(item.id)"
+                        )
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 2)
+            }
+            .onAppear {
+                proxy.scrollTo(lutScrollID, anchor: .center)
+            }
+            .onChange(of: model.recipe.lutID) { _, _ in
+                withAnimation(.snappy(duration: 0.2)) {
+                    proxy.scrollTo(lutScrollID, anchor: .center)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 2)
         }
+    }
+
+    private var lutScrollID: String {
+        "lut-thumb-\(model.recipe.lutID ?? "none")"
     }
 
     private func lutThumbnail(
@@ -1668,6 +1766,7 @@ struct LUTPanel: View {
         .accessibilityLabel(title)
         .accessibilityIdentifier(identifier)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .id(identifier)
     }
 
     private var lutIntensityRow: some View {

@@ -35,7 +35,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .portrait: return "face.smiling"
         case .crop: return "crop.rotate"
         case .watermark: return "rectangle.inset.filled"
-        case .text: return "textformat"
+        case .text: return "text.alignleft"
         case .lut: return "cube.transparent"
         }
     }
