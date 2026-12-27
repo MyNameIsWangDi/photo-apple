@@ -11,6 +11,7 @@ final class PhotoEditorModel {
     var recipe = EditRecipe()
     var selectedTool: EditTool = .exposure
     var activePreset: EditPreset? = .original
+    var presetIntensity: Double = 1.0
 
     var originalImage: UIImage?
     var previewImage: UIImage?
@@ -22,9 +23,17 @@ final class PhotoEditorModel {
     var isFavorite: Bool
     var isComparing = false
     var analysis: ImageAnalysis?
+    var faceGeometry: FaceGeometry?
 
     var histogram: [Double] { analysis?.histogram ?? [] }
     var canAutoEnhance: Bool { sourceAnalysis != nil }
+    var supportsPortrait: Bool { faceGeometry != nil }
+    var isLivePhoto: Bool {
+        asset.mediaType == .image && asset.mediaSubtypes.contains(.photoLive)
+    }
+    var showsPresetIntensity: Bool {
+        activePreset != nil && activePreset != .original
+    }
 
     private let imageManager = PHCachingImageManager()
     private let ciContext = CIContext()
@@ -36,6 +45,7 @@ final class PhotoEditorModel {
     private var redoStack: [EditRecipe] = []
     private var sliderBaseline: EditRecipe?
     private var watermarkBaseline: EditRecipe?
+    private var portraitBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -66,6 +76,7 @@ final class PhotoEditorModel {
             sourceCIImage = CIImage(cgImage: cgImage)
             sourceAnalysis = ImageStatistics.analyze(cgImage)
             analysis = sourceAnalysis
+            faceGeometry = FaceDetector.detect(in: cgImage)
         } else {
             errorMessage = "无法解析照片像素"
         }
@@ -101,15 +112,88 @@ final class PhotoEditorModel {
     }
 
     func selectPreset(_ preset: EditPreset) {
-        var target = preset.recipe
-        // 风格预设只影响色彩与影调，保留当前的裁剪、旋转与镜像；"原片"才完全重置。
-        if preset != .original {
-            target.cropAspect = recipe.cropAspect
-            target.rotateQuarterTurns = recipe.rotateQuarterTurns
-            target.flipHorizontal = recipe.flipHorizontal
-            target.watermark = recipe.watermark
+        if preset == .original {
+            presetIntensity = 1.0
+            applyRecipe(EditRecipe(), preset: .original)
+            return
         }
+        presetIntensity = 1.0
+        // 风格预设只影响色彩与影调，保留当前的人像、水印与裁剪旋转。
+        let target = recipe.applyingStyle(from: preset.recipe, intensity: 1.0)
         applyRecipe(target, preset: preset)
+    }
+
+    // MARK: - Preset intensity
+
+    func beginPresetIntensityEditing() {
+        if sliderBaseline == nil {
+            sliderBaseline = recipe
+        }
+    }
+
+    func setPresetIntensity(_ value: Double) {
+        guard let preset = activePreset, preset != .original else { return }
+        if sliderBaseline == nil {
+            sliderBaseline = recipe
+        }
+        let clamped = min(max(value, 0), 1)
+        presetIntensity = clamped
+        recipe = recipe.applyingStyle(from: preset.recipe, intensity: clamped)
+        rerender()
+    }
+
+    func endPresetIntensityEditing() {
+        guard let baseline = sliderBaseline else { return }
+        sliderBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    // MARK: - Portrait
+
+    /// 打开人像面板时记录基准，整段编辑合并为一条撤销记录。
+    func beginPortraitEditing() {
+        portraitBaseline = recipe
+        sliderBaseline = nil
+    }
+
+    func endPortraitEditing() {
+        guard let baseline = portraitBaseline else { return }
+        portraitBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    /// 取消本次人像编辑，回退到打开面板前的状态。
+    func cancelPortraitEditing() {
+        guard let baseline = portraitBaseline else { return }
+        portraitBaseline = nil
+        recipe = baseline
+        rerender()
+    }
+
+    func updatePortrait(_ settings: PortraitSettings) {
+        let clamped = settings.clamped()
+        guard recipe.portrait != clamped else { return }
+        var updated = recipe
+        updated.portrait = clamped
+        recipe = updated
+        rerender()
+    }
+
+    /// 一键美颜：轻度磨皮、美白、祛痘、肤色、五官微调与立体光影。
+    func applyOneTapBeauty() {
+        guard supportsPortrait else {
+            statusMessage = "未检测到人脸，无法应用一键美颜"
+            return
+        }
+        var updated = recipe
+        updated.portrait = .oneTapBeauty
+        recipe = updated
+        rerender()
+        statusMessage = "已应用一键美颜，可继续微调"
+    }
+
+    func resetPortrait() {
+        updatePortrait(PortraitSettings())
     }
 
     // MARK: - Watermark & frame
@@ -130,7 +214,6 @@ final class PhotoEditorModel {
     func cancelWatermarkEditing() {
         guard let baseline = watermarkBaseline else { return }
         watermarkBaseline = nil
-        activePreset = nil
         recipe = baseline
         rerender()
     }
@@ -140,7 +223,6 @@ final class PhotoEditorModel {
         guard recipe.watermark != settings else { return }
         var updated = recipe
         updated.watermark = settings
-        activePreset = nil
         recipe = updated
         rerender()
     }
@@ -189,6 +271,7 @@ final class PhotoEditorModel {
     }
 
     func resetAll() {
+        presetIntensity = 1.0
         applyRecipe(EditRecipe(), preset: .original)
     }
 
@@ -229,8 +312,10 @@ final class PhotoEditorModel {
         redoStack.append(recipe)
         recipe = previous
         activePreset = nil
+        presetIntensity = 1.0
         sliderBaseline = nil
         watermarkBaseline = nil
+        portraitBaseline = nil
         rerender()
     }
 
@@ -239,8 +324,10 @@ final class PhotoEditorModel {
         undoStack.append(recipe)
         recipe = next
         activePreset = nil
+        presetIntensity = 1.0
         sliderBaseline = nil
         watermarkBaseline = nil
+        portraitBaseline = nil
         rerender()
     }
 
@@ -289,7 +376,7 @@ final class PhotoEditorModel {
             analysis = sourceAnalysis
             return
         }
-        let output = recipe.apply(to: source)
+        let output = recipe.apply(to: source, face: faceGeometry)
         if let cgImage = ciContext.createCGImage(output, from: output.extent) {
             let baseImage = UIImage(cgImage: cgImage)
             analysis = ImageStatistics.analyze(cgImage) ?? sourceAnalysis
@@ -307,9 +394,13 @@ final class PhotoEditorModel {
 
     // MARK: - Export
 
-    /// 将调整后的照片另存为新照片，原图保持不变。
+    /// 将调整后的照片另存为新照片，原图保持不变；实况照片会同步渲染动态视频并保存为新实况。
     func saveCopy() async {
         guard !isSaving else { return }
+        if isLivePhoto {
+            await saveLivePhotoCopy()
+            return
+        }
         isSaving = true
         defer { isSaving = false }
 
@@ -332,7 +423,7 @@ final class PhotoEditorModel {
         }
 
         let source = CIImage(cgImage: cgImage)
-        var output = recipe.isIdentity ? source : recipe.apply(to: source)
+        var output = recipe.isIdentity ? source : recipe.apply(to: source, face: faceGeometry)
         // 将裁剪/旋转后的图像平移到原点，确保导出完整内容
         let extent = output.extent
         output = output.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
@@ -368,6 +459,29 @@ final class PhotoEditorModel {
             savedMessage = "已保存为新照片，原图未修改"
         } catch {
             errorMessage = "保存失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// 实况照片导出：复制原始实况后，把滤镜/人像逐帧写入副本的静帧与动态视频。
+    private func saveLivePhotoCopy() async {
+        isSaving = true
+        defer {
+            isSaving = false
+            statusMessage = nil
+        }
+
+        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        guard status == .authorized || status == .limited else {
+            errorMessage = "没有相册写入权限，无法保存实况照片"
+            return
+        }
+
+        statusMessage = "正在生成实况照片…"
+        do {
+            try await LivePhotoExporter.exportCopy(of: asset, recipe: recipe, face: faceGeometry)
+            savedMessage = "已保存为新实况照片，原图未修改"
+        } catch {
+            errorMessage = "保存实况失败：\(error.localizedDescription)"
         }
     }
 

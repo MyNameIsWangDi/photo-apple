@@ -7,6 +7,7 @@ struct PhotoEditorView: View {
     @State private var model: PhotoEditorModel
     @State private var showCropSheet = false
     @State private var showWatermarkSheet = false
+    @State private var showPortraitSheet = false
     @Environment(\.dismiss) private var dismiss
 
     init(asset: PHAsset) {
@@ -61,12 +62,29 @@ struct PhotoEditorView: View {
             }
             if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_WATERMARK"] == "1" {
                 try? await Task.sleep(for: .seconds(1))
-                if model.recipe.watermark.style == .none {
+                let rawStyle = ProcessInfo.processInfo.environment["PHOTOAPPLE_WATERMARK_STYLE"] ?? ""
+                if let style = WatermarkFrameStyle(rawValue: rawStyle) {
+                    var settings = model.recipe.watermark
+                    settings.style = style
+                    model.updateWatermark(settings)
+                } else if model.recipe.watermark.style == .none {
                     var settings = model.recipe.watermark
                     settings.style = .white
                     model.updateWatermark(settings)
                 }
                 showWatermarkSheet = true
+            }
+            if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_PORTRAIT"] == "1" {
+                try? await Task.sleep(for: .seconds(1))
+                if model.supportsPortrait {
+                    model.applyOneTapBeauty()
+                }
+                showPortraitSheet = true
+            }
+            if let rawPreset = ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_PRESET"],
+               let preset = EditPreset(rawValue: rawPreset) {
+                try? await Task.sleep(for: .milliseconds(600))
+                model.selectPreset(preset)
             }
             #endif
         }
@@ -86,6 +104,9 @@ struct PhotoEditorView: View {
         }
         .sheet(isPresented: $showWatermarkSheet) {
             WatermarkSheet(model: model)
+        }
+        .sheet(isPresented: $showPortraitSheet) {
+            PortraitSheet(model: model)
         }
     }
 
@@ -190,7 +211,7 @@ struct PhotoEditorView: View {
                 if model.isSaving {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text("保存副本")
+                    Text(model.isLivePhoto ? "保存实况" : "保存副本")
                 }
             }
             .font(.footnote.weight(.semibold))
@@ -261,6 +282,10 @@ struct PhotoEditorView: View {
 
             presetRow
 
+            if model.showsPresetIntensity {
+                presetIntensityRow
+            }
+
             Rectangle()
                 .fill(.white.opacity(0.12))
                 .frame(height: 1)
@@ -270,6 +295,39 @@ struct PhotoEditorView: View {
         }
         .padding(14)
         .glassEffect(.regular, in: .rect(cornerRadius: 26))
+    }
+
+    private var presetIntensityRow: some View {
+        HStack(spacing: 10) {
+            Text("强度")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.72))
+                .frame(width: 28, alignment: .leading)
+
+            Slider(
+                value: Binding(
+                    get: { model.presetIntensity },
+                    set: { model.setPresetIntensity($0) }
+                ),
+                in: 0...1,
+                onEditingChanged: { editing in
+                    if editing {
+                        model.beginPresetIntensityEditing()
+                    } else {
+                        model.endPresetIntensityEditing()
+                    }
+                }
+            )
+            .tint(.yellow)
+            .controlSize(.small)
+
+            Text("\(Int((model.presetIntensity * 100).rounded()))%")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.85))
+                .monospacedDigit()
+                .frame(width: 38, alignment: .trailing)
+        }
+        .padding(.horizontal, 4)
     }
 
     private var presetRow: some View {
@@ -341,6 +399,7 @@ struct PhotoEditorView: View {
     private var toolRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                portraitButton
                 cropButton
                 watermarkButton
 
@@ -350,6 +409,31 @@ struct PhotoEditorView: View {
             }
             .padding(.vertical, 2)
         }
+    }
+
+    private var portraitButton: some View {
+        let isActive = model.recipe.hasPortrait
+        return Button {
+            showPortraitSheet = true
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 16, weight: .semibold))
+                Text("人像")
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(isActive ? Color.black : Color.white)
+            .frame(width: 56, height: 52)
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .glassEffect(
+            isActive
+                ? .regular.tint(.yellow).interactive()
+                : .regular.interactive(),
+            in: .rect(cornerRadius: 16)
+        )
+        .accessibilityLabel("人像精修")
     }
 
     private var cropButton: some View {

@@ -2,6 +2,7 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import Testing
+import UIKit
 @testable import PhotoApple
 
 @MainActor
@@ -61,7 +62,7 @@ struct EditRecipeTests {
     // MARK: - Presets
 
     @Test func presetCountAndIdentity() {
-        #expect(EditPreset.allCases.count == 7)
+        #expect(EditPreset.allCases.count == 19)
         #expect(EditPreset.original.recipe.isIdentity)
         #expect(EditPreset.allCases.allSatisfy { !$0.title.isEmpty })
     }
@@ -99,7 +100,7 @@ struct EditRecipeTests {
     }
 
     @Test func toolMetadataIsComplete() {
-        #expect(EditTool.allCases.count == 11)
+        #expect(EditTool.allCases.count == 13)
         let neutralRecipe = EditRecipe()
         for tool in EditTool.allCases {
             #expect(!tool.title.isEmpty)
@@ -201,5 +202,95 @@ struct EditRecipeTests {
         #expect(EditPreset.film.recipe.grain > 0)
         #expect(EditPreset.original.recipe.grain == 0)
         #expect(EditPreset.clean.recipe.grain == 0)
+    }
+
+    // MARK: - Preset intensity, portrait & watermark frames
+
+    @Test func presetIntensityKeepsCropWatermarkAndPortrait() {
+        var base = EditRecipe()
+        base.cropAspect = .square
+        base.watermark.style = .magazine
+        base.portrait.smooth = 0.5
+
+        let styled = base.applyingStyle(from: EditPreset.film.recipe, intensity: 0.5)
+        #expect(styled.cropAspect == .square)
+        #expect(styled.watermark.style == .magazine)
+        #expect(styled.portrait.smooth == 0.5)
+        #expect(styled.grain == EditPreset.film.recipe.grain * 0.5)
+
+        let full = base.applyingStyle(from: EditPreset.film.recipe, intensity: 1)
+        #expect(full.exposure == EditPreset.film.recipe.exposure)
+        #expect(full.cropAspect == .square)
+    }
+
+    @Test func portraitSettingsContributeToRecipeAndCodable() throws {
+        var recipe = EditRecipe()
+        #expect(recipe.portrait.isIdentity)
+        #expect(!recipe.hasPortrait)
+        #expect(recipe.isIdentity)
+
+        recipe.portrait = .oneTapBeauty
+        #expect(!recipe.portrait.isIdentity)
+        #expect(recipe.hasPortrait)
+        #expect(!recipe.isIdentity)
+
+        let data = try JSONEncoder().encode(recipe)
+        let decoded = try JSONDecoder().decode(EditRecipe.self, from: data)
+        #expect(decoded == recipe)
+        #expect(decoded.portrait.smooth > 0)
+    }
+
+    @Test func liveFrameSkipsGrainAndWatermark() {
+        var recipe = EditRecipe()
+        recipe.grain = 1
+        recipe.exposure = 0.4
+        recipe.watermark.style = .polaroid
+        let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 40, height: 30))
+        let frame = recipe.applyingLiveFrame(to: input, face: nil)
+        #expect(frame.extent == input.extent)
+        #expect(recipe.applyingStyle(from: EditRecipe(), intensity: 0.2).grain == recipe.grain * 0.2)
+    }
+
+    @Test func watermarkFrameStylesAreComplete() {
+        #expect(WatermarkFrameStyle.allCases.count == 8)
+        for style in WatermarkFrameStyle.allCases {
+            #expect(!style.title.isEmpty)
+            #expect(!style.subtitle.isEmpty)
+        }
+    }
+
+    // MARK: - Collage
+
+    @Test func collageTemplatesMatchImageCounts() {
+        for template in CollageTemplate.allCases {
+            #expect(!template.title.isEmpty)
+            #expect(!template.subtitle.isEmpty)
+            for count in template.imageCountRange {
+                let slots = template.slots(count: count)
+                #expect(slots.count == count, "\(template.title) 在 \(count) 张时槽位数量不匹配")
+                for slot in slots {
+                    #expect(slot.minX >= -0.001 && slot.maxX <= 1.001, "\(template.title) 槽位横向越界")
+                    #expect(slot.minY >= -0.001 && slot.maxY <= 1.001, "\(template.title) 槽位纵向越界")
+                    #expect(slot.width > 0.01 && slot.height > 0.01, "\(template.title) 槽位尺寸过小")
+                }
+            }
+        }
+    }
+
+    @Test func collageComposerRendersExpectedAspect() {
+        let images = (0..<3).map { _ in
+            UIGraphicsImageRenderer(size: CGSize(width: 40, height: 30)).image { context in
+                UIColor.systemOrange.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 40, height: 30))
+            }
+        }
+        for template in CollageTemplate.allCases where template.supports(count: 3) {
+            let output = CollageComposer.render(template: template, images: images, targetWidth: 600)
+            #expect(output != nil, "\(template.title) 渲染失败")
+            if let output {
+                let ratio = output.size.width / output.size.height
+                #expect(abs(ratio - template.canvasAspect) < 0.02, "\(template.title) 画幅比例错误")
+            }
+        }
     }
 }

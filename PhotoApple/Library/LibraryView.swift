@@ -7,6 +7,15 @@ nonisolated struct SelectedAsset: Identifiable {
     var id: String { asset.localIdentifier }
 }
 
+nonisolated struct CollageRequest: Identifiable {
+    let assets: [PHAsset]
+    let id = UUID()
+
+    init(assets: [PHAsset]) {
+        self.assets = assets
+    }
+}
+
 struct LibraryView: View {
     var isActive: Bool = true
     @State private var model = PhotoLibraryModel()
@@ -14,6 +23,7 @@ struct LibraryView: View {
     @State private var previewAsset: SelectedAsset?
     @State private var pendingDelete: SelectedAsset?
     @State private var infoAsset: SelectedAsset?
+    @State private var collageRequest: CollageRequest?
     @State private var pendingBatchDelete = false
 
     // 苹果原生照片 App 风格的浏览状态
@@ -48,6 +58,7 @@ struct LibraryView: View {
             #if DEBUG
             await openPreviewForScreenshotIfNeeded()
             await openEditorForScreenshotIfNeeded()
+            await openCollageForScreenshotIfNeeded()
             #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -72,6 +83,15 @@ struct LibraryView: View {
         }
         .sheet(item: $infoAsset) { selection in
             AssetInfoView(asset: selection.asset)
+        }
+        .sheet(item: $collageRequest) { request in
+            CollageSheet(assets: request.assets)
+        }
+        .onChange(of: collageRequest?.id) { _, newValue in
+            if newValue == nil {
+                model.exitSelection()
+                Task { await model.refresh() }
+            }
         }
         .confirmationDialog(
             "删除",
@@ -153,6 +173,21 @@ struct LibraryView: View {
             try? await Task.sleep(for: .milliseconds(400))
         }
     }
+    /// CI 截图场景：自动选取前 3 张照片并打开拼图面板。
+    @MainActor
+    private func openCollageForScreenshotIfNeeded() async {
+        guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_COLLAGE"] == "1" else { return }
+        for _ in 0..<25 {
+            if collageRequest != nil { return }
+            let images = model.filteredAssets.filter { $0.mediaType == .image }
+            if images.count >= 3 {
+                collageRequest = CollageRequest(assets: Array(images.prefix(3)))
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+    }
+
     #endif
 
     private var deleteButtonTitle: String {
@@ -562,35 +597,62 @@ struct LibraryView: View {
             }
     }
 
+    private var collageImageAssets: [PHAsset] {
+        model.selectedAssets().filter { $0.mediaType == .image }
+    }
+
+    private var canCollage: Bool {
+        let count = collageImageAssets.count
+        return (1...9).contains(count) && CollageTemplate.allCases.contains(where: { $0.supports(count: count) })
+    }
+
     private var selectionBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Text(model.selectionCount == 0 ? "点按选择项目" : "已选 \(model.selectionCount) 项")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .padding(.leading, 6)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
+
+            Button {
+                let images = collageImageAssets
+                guard !images.isEmpty else { return }
+                Haptics.impact(.light)
+                collageRequest = CollageRequest(assets: images)
+            } label: {
+                Label("拼图", systemImage: "square.grid.2x2.fill")
+            }
+            .disabled(!canCollage)
 
             Button {
                 Task { await model.setFavorite(true, for: model.selectedAssets()) }
             } label: {
                 Label("收藏", systemImage: "heart")
+                    .labelStyle(.iconOnly)
             }
             .disabled(model.selectionCount == 0)
+            .accessibilityLabel("收藏")
 
             Button {
                 Task { await model.setFavorite(false, for: model.selectedAssets()) }
             } label: {
                 Label("取消收藏", systemImage: "heart.slash")
+                    .labelStyle(.iconOnly)
             }
             .disabled(model.selectionCount == 0)
+            .accessibilityLabel("取消收藏")
 
             Button(role: .destructive) {
                 pendingBatchDelete = true
             } label: {
                 Label("删除", systemImage: "trash")
+                    .labelStyle(.iconOnly)
             }
             .disabled(model.selectionCount == 0)
+            .accessibilityLabel("删除")
         }
         .font(.footnote.weight(.semibold))
         .buttonStyle(.glass)

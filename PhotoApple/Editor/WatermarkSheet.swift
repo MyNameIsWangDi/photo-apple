@@ -184,7 +184,7 @@ struct WatermarkSheet: View {
             Text("选择一种边框样式")
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
-            Text("白边、黑边、拍立得或胶片画框，支持自定义签名文字、日期、对齐、粗细与字号。")
+            Text("白边、黑边、拍立得、胶片、杂志、票根或节日画框，支持自定义签名文字、日期、对齐、粗细与字号。")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.55))
                 .multilineTextAlignment(.center)
@@ -323,7 +323,7 @@ struct WatermarkSheet: View {
                 ),
                 range: 0.018...0.06
             )
-            Text("水印会作为新照片保存，原图保持不变。")
+            Text(model.isLivePhoto ? "静态照片会把水印作为新照片保存；实况动态画面仅同步调色、滤镜与人像。" : "水印会作为新照片保存，原图保持不变。")
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.45))
         }

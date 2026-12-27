@@ -307,7 +307,7 @@ final class PhotoLibraryModel {
         }
     }
 
-    private func exitSelection() {
+    func exitSelection() {
         selectedIDs.removeAll()
         isSelecting = false
     }
