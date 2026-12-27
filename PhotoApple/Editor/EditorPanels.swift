@@ -8,59 +8,45 @@ struct AdjustPanel: View {
     let model: PhotoEditorModel
 
     var body: some View {
-        VStack(spacing: 10) {
-            if !model.histogram.isEmpty {
-                HistogramView(histogram: model.histogram)
-                    .frame(height: 32)
-            }
-
+        VStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 22) {
                     ForEach(EditTool.allCases) { tool in
-                        toolChip(tool)
+                        FlatTabButton(title: tool.title, isSelected: model.selectedTool == tool) {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                model.selectedTool = tool
+                            }
+                        }
+                        .accessibilityLabel(tool.title)
                     }
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
+                .padding(.horizontal, 20)
+                .frame(height: 38)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
             }
 
-            sliderRow
-            actionRow
-        }
-    }
+            VStack(spacing: 8) {
+                if !model.histogram.isEmpty {
+                    HistogramView(histogram: model.histogram)
+                        .frame(height: 32)
+                }
 
-    private func toolChip(_ tool: EditTool) -> some View {
-        let isSelected = model.selectedTool == tool
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                model.selectedTool = tool
+                sliderRow
+                actionRow
             }
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: tool.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                Text(tool.title)
-                    .font(.system(size: 10, weight: .medium))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(isSelected ? Color.black : Color.white)
-            .frame(width: 54, height: 46)
-            .contentShape(.rect(cornerRadius: 13))
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
-        .buttonStyle(.plain)
-        .glassEffect(
-            isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: 13)
-        )
-        .accessibilityLabel(tool.title)
     }
 
     private var sliderRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text(model.selectedTool.title)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.78))
-                .frame(width: 42, alignment: .leading)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.58))
+                .frame(width: 32, alignment: .leading)
                 .lineLimit(1)
 
             Slider(
@@ -77,24 +63,26 @@ struct AdjustPanel: View {
                     }
                 }
             )
-            .tint(.yellow)
+            .tint(EditorPalette.yellow)
             .controlSize(.small)
             .accessibilityLabel(model.selectedTool.title)
 
             Text(model.selectedTool.displayValue(model.recipe.value(for: model.selectedTool)))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(EditorPalette.yellow)
                 .monospacedDigit()
-                .frame(width: 42, alignment: .trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 60, alignment: .trailing)
 
             Button {
                 model.resetSelectedTool()
             } label: {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.white.opacity(0.72))
                     .frame(width: 26, height: 26)
-                    .contentShape(Circle())
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .opacity(abs(model.recipe.value(for: model.selectedTool) - model.recipe.neutralValue(for: model.selectedTool)) > 0.0001 ? 1 : 0.3)
@@ -104,40 +92,58 @@ struct AdjustPanel: View {
     }
 
     private var actionRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                PanelActionChip(
-                    title: "自动增强",
-                    symbol: "wand.and.stars",
-                    tint: .yellow,
-                    disabled: !model.canAutoEnhance
-                ) {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        model.autoEnhance()
-                    }
-                }
-                PanelActionChip(title: "拷贝参数", symbol: "doc.on.doc") {
-                    model.copyEdits()
-                }
-                PanelActionChip(title: "粘贴参数", symbol: "doc.on.clipboard") {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        model.pasteEdits()
-                    }
-                }
-                PanelActionChip(
-                    title: "重置全部",
-                    symbol: "arrow.counterclockwise",
-                    tint: .red,
-                    disabled: model.recipe.isIdentity
-                ) {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        model.resetAll()
-                    }
+        HStack(spacing: 6) {
+            adjustAction(title: "自动增强", symbol: "sparkles", tint: EditorPalette.yellow, disabled: !model.canAutoEnhance) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    model.autoEnhance()
                 }
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 1)
+            Spacer(minLength: 4)
+            adjustAction(title: "拷贝参数", symbol: nil, tint: .white.opacity(0.68)) {
+                model.copyEdits()
+            }
+            Spacer(minLength: 4)
+            adjustAction(title: "粘贴参数", symbol: nil, tint: .white.opacity(0.68)) {
+                model.pasteEdits()
+            }
+            Spacer(minLength: 4)
+            adjustAction(title: "重置", symbol: nil, tint: .white.opacity(0.34), disabled: model.recipe.isIdentity) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    model.resetAll()
+                }
+            }
+            .accessibilityLabel("重置全部")
         }
+        .padding(.top, 8)
+        .overlay(alignment: .top) {
+            Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
+        }
+    }
+
+    private func adjustAction(
+        title: String,
+        symbol: String?,
+        tint: Color,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(disabled ? tint.opacity(0.55) : tint)
+            .frame(height: 32)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityLabel(title)
     }
 }
 
@@ -158,64 +164,60 @@ struct FilterPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             categoryRow
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(visiblePresets) { preset in
-                        presetThumbnail(preset)
+            VStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(visiblePresets) { preset in
+                            presetThumbnail(preset)
+                        }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 4)
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 2)
-            }
 
-            if model.showsPresetIntensity {
-                intensityRow
-                    .transition(.opacity)
-            } else {
-                HStack(spacing: 6) {
-                    Image(systemName: "hand.tap")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("点选滤镜即可实时预览，选中后可调强度")
-                        .font(.system(size: 11, weight: .medium))
+                if model.showsPresetIntensity {
+                    intensityRow
+                        .padding(.horizontal, 20)
+                        .transition(.opacity)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "hand.tap")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("点选滤镜即可实时预览，选中后可调强度")
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(.white.opacity(0.58))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 24)
+                    .padding(.horizontal, 20)
                 }
-                .foregroundStyle(.white.opacity(0.58))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 24)
             }
+            .padding(.top, 6)
         }
         .animation(.snappy(duration: 0.2), value: model.showsPresetIntensity)
     }
 
     private var categoryRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 22) {
                 ForEach(PresetCategory.allCases) { item in
-                    Button {
+                    FlatTabButton(title: item.title, isSelected: category == item) {
                         withAnimation(.snappy(duration: 0.2)) {
                             category = item
                         }
-                    } label: {
-                        Text(item.title)
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(category == item ? Color.black : Color.white.opacity(0.82))
-                            .padding(.horizontal, 11)
-                            .frame(height: 28)
-                            .contentShape(.capsule)
                     }
-                    .buttonStyle(.plain)
-                    .glassEffect(
-                        category == item ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                        in: .capsule
-                    )
-                    // 分类胶囊与滤镜预设可能同名（如“胶片”），补充前缀避免无障碍元素重名。
+                    // 分类标签与滤镜预设可能同名（如“胶片”），补充前缀避免无障碍元素重名。
                     .accessibilityLabel("分类 \(item.title)")
-                    .accessibilityAddTraits(category == item ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 20)
+            .frame(height: 38)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
         }
     }
 
@@ -228,7 +230,7 @@ struct FilterPanel: View {
                 model.selectPreset(preset)
             }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 ZStack {
                     if let image = model.filterThumbnails[preset] {
                         Image(uiImage: image)
@@ -242,25 +244,25 @@ struct FilterPanel: View {
                         )
                     }
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 14)
-                            .stroke(Color.yellow, lineWidth: 2.5)
+                        Rectangle()
+                            .stroke(EditorPalette.yellow, lineWidth: 2)
                     }
                 }
-                .frame(width: 62, height: 62)
-                .clipShape(.rect(cornerRadius: 14))
+                .frame(width: 60, height: 60)
+                .clipped()
                 .overlay(alignment: .topTrailing) {
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.yellow)
-                            .background(Circle().fill(.black.opacity(0.55)).padding(2))
-                            .padding(3)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.black)
+                            .frame(width: 17, height: 17)
+                            .background(EditorPalette.yellow)
                     }
                 }
 
                 Text(preset.title)
-                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? Color.yellow : Color.white.opacity(0.82))
+                    .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.8))
                     .lineLimit(1)
             }
             .contentShape(.rect)
@@ -271,10 +273,10 @@ struct FilterPanel: View {
     }
 
     private var intensityRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text("强度")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.58))
                 .frame(width: 28, alignment: .leading)
 
             Slider(
@@ -291,17 +293,16 @@ struct FilterPanel: View {
                     }
                 }
             )
-            .tint(.yellow)
+            .tint(EditorPalette.yellow)
             .controlSize(.small)
             .accessibilityLabel("强度")
 
             Text("\(Int((model.presetIntensity * 100).rounded()))%")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(EditorPalette.yellow)
                 .monospacedDigit()
-                .frame(width: 38, alignment: .trailing)
+                .frame(width: 40, alignment: .trailing)
         }
-        .padding(.horizontal, 2)
     }
 }
 
@@ -315,26 +316,29 @@ struct PortraitPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             sectionRow
 
-            if !model.supportsPortrait {
-                HStack(spacing: 8) {
-                    Image(systemName: "person.crop.circle.badge.questionmark")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.yellow)
-                    Text("未检测到人脸，换一张清晰正脸照片试试")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.78))
-                    Spacer(minLength: 0)
+            Group {
+                if !model.supportsPortrait {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.crop.circle.badge.questionmark")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(EditorPalette.yellow)
+                        Text("未检测到人脸，换一张清晰正脸照片试试")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.78))
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 54)
+                    .padding(.horizontal, 20)
+                } else if model.selectedPortraitSection == .oneTap {
+                    oneTapContent
+                } else {
+                    toolContent
                 }
-                .frame(height: 54)
-                .padding(.horizontal, 4)
-            } else if model.selectedPortraitSection == .oneTap {
-                oneTapContent
-            } else {
-                toolContent
             }
+            .padding(.top, 8)
         }
         .animation(.snappy(duration: 0.2), value: model.selectedPortraitSection)
         .animation(.snappy(duration: 0.2), value: model.selectedPortraitTool)
@@ -342,72 +346,58 @@ struct PortraitPanel: View {
 
     private var sectionRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 22) {
                 ForEach(PortraitSection.allCases) { section in
-                    Button {
+                    FlatTabButton(title: section.title, isSelected: model.selectedPortraitSection == section) {
                         withAnimation(.snappy(duration: 0.2)) {
                             model.selectedPortraitSection = section
                             if section != .oneTap, let first = PortraitTool.allCases.first(where: { $0.section == section }) {
                                 model.selectedPortraitTool = first
                             }
                         }
-                    } label: {
-                        Text(section.title)
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(model.selectedPortraitSection == section ? Color.black : Color.white.opacity(0.85))
-                            .padding(.horizontal, 12)
-                            .frame(height: 28)
-                            .contentShape(.capsule)
                     }
-                    .buttonStyle(.plain)
-                    .glassEffect(
-                        model.selectedPortraitSection == section
-                            ? .regular.tint(.yellow).interactive()
-                            : .regular.interactive(),
-                        in: .capsule
-                    )
                     .accessibilityLabel(section.title)
-                    .accessibilityAddTraits(model.selectedPortraitSection == section ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 20)
+            .frame(height: 38)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
         }
     }
 
     private var oneTapContent: some View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 24, alignment: .top) {
                     ForEach(PortraitPresetKind.allCases) { preset in
-                        presetCard(preset)
+                        presetTab(preset)
                     }
                     Button {
                         model.resetPortrait()
                     } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 15, weight: .semibold))
-                            Text("恢复原图")
-                                .font(.system(size: 11, weight: .medium))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(.white.opacity(model.recipe.hasPortrait ? 0.85 : 0.35))
-                        .frame(width: 74, height: 62)
-                        .contentShape(.rect(cornerRadius: 16))
+                        Text("恢复原图")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(model.recipe.hasPortrait ? 0.72 : 0.28))
+                            .frame(height: 42)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
                     .disabled(!model.recipe.hasPortrait)
                     .accessibilityLabel("恢复原图")
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
+                .padding(.horizontal, 20)
+                .frame(height: 44)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
             }
 
             HStack(spacing: 6) {
                 Image(systemName: "face.smiling.inverse")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.yellow)
+                    .foregroundStyle(EditorPalette.yellow)
                 Text("检测到 \(model.faceCount) 张人脸 · 一键美颜后可继续微调肤质、五官与美妆")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.62))
@@ -415,11 +405,11 @@ struct PortraitPanel: View {
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 20)
         }
     }
 
-    private func presetCard(_ preset: PortraitPresetKind) -> some View {
+    private func presetTab(_ preset: PortraitPresetKind) -> some View {
         let isSelected = model.recipe.portrait == preset.settings
         let label: String = {
             switch preset {
@@ -431,24 +421,23 @@ struct PortraitPanel: View {
         return Button {
             model.applyPortraitPreset(preset)
         } label: {
-            VStack(spacing: 3) {
-                Image(systemName: preset.symbol)
-                    .font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
                 Text(preset.title)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12.5, weight: isSelected ? .bold : .medium))
                 Text(preset.subtitle)
                     .font(.system(size: 9, weight: .medium))
-                    .opacity(0.78)
+                    .opacity(0.62)
             }
-            .foregroundStyle(isSelected ? Color.black : Color.white)
-            .frame(width: 86, height: 62)
-            .contentShape(.rect(cornerRadius: 16))
+            .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.62))
+            .padding(.bottom, 5)
+            .overlay(alignment: .bottom) {
+                if isSelected {
+                    Rectangle().fill(EditorPalette.yellow).frame(height: 2)
+                }
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(
-            isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: 16)
-        )
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -456,42 +445,27 @@ struct PortraitPanel: View {
     private var toolContent: some View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 22) {
                     ForEach(tools) { tool in
                         let isSelected = model.selectedPortraitTool == tool
-                        Button {
+                        FlatTabButton(title: tool.title, isSelected: isSelected, fontSize: 12, height: 34) {
                             withAnimation(.snappy(duration: 0.2)) {
                                 model.selectedPortraitTool = tool
                             }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: tool.symbol)
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(tool.title)
-                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            }
-                            .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.86))
-                            .padding(.horizontal, 11)
-                            .frame(height: 30)
-                            .contentShape(.capsule)
                         }
-                        .buttonStyle(.plain)
-                        .glassEffect(
-                            isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                            in: .capsule
-                        )
                         .accessibilityLabel(tool.title)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
+                .frame(height: 34)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Text(model.selectedPortraitTool.title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.78))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.58))
                     .frame(width: 42, alignment: .leading)
                     .lineLimit(1)
 
@@ -502,24 +476,24 @@ struct PortraitPanel: View {
                     ),
                     in: model.selectedPortraitTool.range
                 )
-                .tint(.yellow)
+                .tint(EditorPalette.yellow)
                 .controlSize(.small)
                 .accessibilityLabel(model.selectedPortraitTool.title)
 
                 Text(model.selectedPortraitTool.displayValue(model.selectedPortraitValue))
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(EditorPalette.yellow)
                     .monospacedDigit()
-                    .frame(width: 38, alignment: .trailing)
+                    .frame(width: 42, alignment: .trailing)
 
                 Button {
                     model.resetSelectedPortraitTool()
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(.white.opacity(0.72))
                         .frame(width: 26, height: 26)
-                        .contentShape(Circle())
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .opacity(abs(model.selectedPortraitValue - model.selectedPortraitTool.neutralValue) > 0.0001 ? 1 : 0.3)
@@ -544,6 +518,7 @@ struct PortraitPanel: View {
                 .frame(height: 24)
             }
         }
+        .padding(.horizontal, 20)
     }
 
     private var lipColorRow: some View {
@@ -588,108 +563,104 @@ struct CropPanel: View {
     let model: PhotoEditorModel
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 22) {
                     ForEach(CropAspect.allCases) { aspect in
                         let isSelected = model.recipe.cropAspect == aspect
-                        Button {
+                        FlatTabButton(title: aspect.title, isSelected: isSelected) {
                             withAnimation(.snappy(duration: 0.2)) {
                                 model.setCropAspect(aspect)
                             }
-                        } label: {
-                            Text(aspect.title)
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.85))
-                                .padding(.horizontal, 11)
-                                .frame(height: 28)
-                                .contentShape(.capsule)
                         }
-                        .buttonStyle(.plain)
-                        .glassEffect(
-                            isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                            in: .capsule
-                        )
                         .accessibilityLabel(aspect.title)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
+                .padding(.horizontal, 20)
+                .frame(height: 38)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
             }
 
-            HStack(spacing: 8) {
-                Text("拉直")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.78))
-                    .frame(width: 30, alignment: .leading)
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Text("拉直")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.58))
+                        .frame(width: 30, alignment: .leading)
 
-                Slider(
-                    value: Binding(
-                        get: { model.recipe.straighten },
-                        set: { model.setStraighten($0) }
-                    ),
-                    in: -15...15,
-                    onEditingChanged: { editing in
-                        if editing {
-                            model.beginCropEditing()
-                        } else {
-                            model.endCropEditing()
+                    Slider(
+                        value: Binding(
+                            get: { model.recipe.straighten },
+                            set: { model.setStraighten($0) }
+                        ),
+                        in: -15...15,
+                        onEditingChanged: { editing in
+                            if editing {
+                                model.beginCropEditing()
+                            } else {
+                                model.endCropEditing()
+                            }
+                        }
+                    )
+                    .tint(EditorPalette.yellow)
+                    .controlSize(.small)
+                    .accessibilityLabel("拉直")
+
+                    Text(String(format: "%+.0f°", model.recipe.straighten))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(EditorPalette.yellow)
+                        .monospacedDigit()
+                        .frame(width: 40, alignment: .trailing)
+
+                    Button {
+                        model.resetStraighten()
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.72))
+                            .frame(width: 26, height: 26)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(abs(model.recipe.straighten) > 0.001 ? 1 : 0.3)
+                    .disabled(abs(model.recipe.straighten) <= 0.001)
+                    .accessibilityLabel("拉直归零")
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 18) {
+                        PanelActionChip(title: "旋转 90°", symbol: "rotate.right") {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                model.rotateClockwise()
+                            }
+                        }
+                        PanelActionChip(
+                            title: "水平翻转",
+                            symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right",
+                            tint: model.recipe.flipHorizontal ? EditorPalette.yellow : .white.opacity(0.68)
+                        ) {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                model.toggleFlipHorizontal()
+                            }
+                        }
+                        PanelActionChip(
+                            title: "还原裁剪",
+                            symbol: "arrow.counterclockwise",
+                            tint: .red.opacity(0.85),
+                            disabled: !model.recipe.hasCropOrRotation
+                        ) {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                model.resetCropAndRotation()
+                            }
                         }
                     }
-                )
-                .tint(.yellow)
-                .controlSize(.small)
-                .accessibilityLabel("拉直")
-
-                Text(String(format: "%+.0f°", model.recipe.straighten))
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .monospacedDigit()
-                    .frame(width: 36, alignment: .trailing)
-
-                Button {
-                    model.resetStraighten()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
+                    .frame(height: 34)
                 }
-                .buttonStyle(.plain)
-                .opacity(abs(model.recipe.straighten) > 0.001 ? 1 : 0.3)
-                .disabled(abs(model.recipe.straighten) <= 0.001)
-                .accessibilityLabel("拉直归零")
             }
-
-            HStack(spacing: 6) {
-                PanelActionChip(title: "旋转 90°", symbol: "rotate.right") {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        model.rotateClockwise()
-                    }
-                }
-                PanelActionChip(
-                    title: "水平翻转",
-                    symbol: "arrow.left.and.right.righttriangle.left.righttriangle.right",
-                    tint: model.recipe.flipHorizontal ? .yellow : .white
-                ) {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        model.toggleFlipHorizontal()
-                    }
-                }
-                PanelActionChip(
-                    title: "还原裁剪",
-                    symbol: "arrow.counterclockwise",
-                    tint: .red,
-                    disabled: !model.recipe.hasCropOrRotation
-                ) {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        model.resetCropAndRotation()
-                    }
-                }
-                Spacer(minLength: 0)
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
     }
 }
@@ -702,52 +673,45 @@ struct WatermarkPanel: View {
     private var settings: WatermarkSettings { model.recipe.watermark }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 22) {
                     ForEach(WatermarkFrameStyle.allCases) { style in
                         let isSelected = settings.style == style
-                        Button {
+                        FlatTabButton(title: style.title, isSelected: isSelected) {
                             withAnimation(.snappy(duration: 0.2)) {
                                 model.setWatermarkStyle(style)
                             }
-                        } label: {
-                            Text(style.title)
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.85))
-                                .padding(.horizontal, 11)
-                                .frame(height: 28)
-                                .contentShape(.capsule)
                         }
-                        .buttonStyle(.plain)
-                        .glassEffect(
-                            isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                            in: .capsule
-                        )
                         .accessibilityLabel(style.title)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
+                .padding(.horizontal, 20)
+                .frame(height: 38)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
             }
 
-            if settings.isEnabled {
-                enabledControls
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "rectangle.inset.filled")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.yellow)
-                    Text("选择一种边框或水印风格，即可在画布上实时预览")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
-                    Spacer(minLength: 0)
+            Group {
+                if settings.isEnabled {
+                    enabledControls
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                } else {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.inset.filled")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(EditorPalette.yellow)
+                        Text("选择一种边框或水印风格，即可在画布上实时预览")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: 46)
                 }
-                .frame(height: 46)
-                .padding(.horizontal, 4)
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
         }
         .animation(.snappy(duration: 0.22), value: settings.style)
     }
@@ -759,27 +723,25 @@ struct WatermarkPanel: View {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.green)
                 Text("实时预览")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.65))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.62))
                 Spacer(minLength: 0)
                 Button {
                     withAnimation(.snappy) {
                         model.updateWatermark(WatermarkSettings(style: settings.style))
                     }
                 } label: {
-                    Label("恢复默认", systemImage: "arrow.counterclockwise")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.72))
-                        .padding(.horizontal, 8)
+                    Text("恢复默认")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(EditorPalette.yellow.opacity(0.9))
                         .frame(height: 24)
-                        .contentShape(.capsule)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
                 .accessibilityLabel("恢复默认水印设置")
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: 14) {
                 compactField(placeholder: "品牌 / 署名", text: textBinding)
                     .accessibilityLabel("水印文字")
                 compactField(placeholder: "副标题 / 地点", text: subtitleBinding)
@@ -804,16 +766,12 @@ struct WatermarkPanel: View {
                         model.updateWatermark(updated)
                     } label: {
                         Image(systemName: alignmentSymbol(alignment))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
-                            .frame(width: 34, height: 26)
-                            .contentShape(.capsule)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.62))
+                            .frame(width: 32, height: 28)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(
-                        isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                        in: .capsule
-                    )
                     .accessibilityLabel(alignment.title)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
@@ -877,12 +835,10 @@ struct WatermarkPanel: View {
             .foregroundStyle(.white)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .padding(.horizontal, 10)
-            .frame(height: 32)
-            .background(.white.opacity(0.10), in: .rect(cornerRadius: 11))
-            .overlay {
-                RoundedRectangle(cornerRadius: 11)
-                    .stroke(.white.opacity(0.14), lineWidth: 0.7)
+            .padding(.horizontal, 0)
+            .frame(height: 30)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(.white.opacity(0.16)).frame(height: 0.5)
             }
     }
 
@@ -892,15 +848,13 @@ struct WatermarkPanel: View {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 11, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
             }
-            .foregroundStyle(isOn ? Color.yellow : Color.white.opacity(0.72))
-            .padding(.horizontal, 9)
-            .frame(height: 26)
-            .contentShape(.capsule)
+            .foregroundStyle(isOn ? EditorPalette.yellow : Color.white.opacity(0.66))
+            .frame(height: 28)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
     }
 
     private func compactSliderRow(
@@ -909,20 +863,20 @@ struct WatermarkPanel: View {
         range: ClosedRange<Double>,
         display: String
     ) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.58))
                 .frame(width: 30, alignment: .leading)
             Slider(value: value, in: range)
-                .tint(.yellow)
+                .tint(EditorPalette.yellow)
                 .controlSize(.small)
                 .accessibilityLabel(title)
             Text(display)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.82))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(EditorPalette.yellow)
                 .monospacedDigit()
-                .frame(width: 28, alignment: .trailing)
+                .frame(width: 30, alignment: .trailing)
         }
     }
 
@@ -960,15 +914,17 @@ struct TextPanel: View {
                         .minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                 }
-                .frame(height: 38)
-                .padding(.horizontal, 2)
+                .frame(height: 34)
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
         .animation(.snappy(duration: 0.2), value: model.selectedOverlayID)
     }
 
     private var addRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 12) {
             TextField("输入文字…", text: $draftText)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white)
@@ -976,30 +932,21 @@ struct TextPanel: View {
                 .autocorrectionDisabled()
                 .submitLabel(.done)
                 .onSubmit(addDraft)
-                .padding(.horizontal, 11)
-                .frame(height: 36)
-                .background(.white.opacity(0.10), in: .rect(cornerRadius: 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(.white.opacity(0.14), lineWidth: 0.7)
+                .padding(.horizontal, 0)
+                .frame(height: 34)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(.white.opacity(0.16)).frame(height: 0.5)
                 }
                 .accessibilityLabel("输入文字")
 
             Button(action: addDraft) {
                 Text("添加")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .white.opacity(0.42) : .black)
-                    .padding(.horizontal, 14)
-                    .frame(height: 36)
-                    .contentShape(.capsule)
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.white.opacity(0.32) : EditorPalette.yellow)
+                    .frame(height: 34)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(
-                draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    ? .regular
-                    : .regular.tint(.yellow).interactive(),
-                in: .capsule
-            )
             .disabled(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel("添加文字")
         }
@@ -1014,24 +961,25 @@ struct TextPanel: View {
 
     private var stickerRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 ForEach(StickerPreset.all) { preset in
                     Button {
                         _ = model.addOverlay(text: preset.emoji, isSticker: true)
                     } label: {
                         Text(preset.emoji)
-                            .font(.system(size: 20))
+                            .font(.system(size: 21))
                             .frame(width: 40, height: 36)
-                            .contentShape(.rect(cornerRadius: 11))
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 11))
                     .accessibilityLabel("贴纸 \(preset.title)")
                     .accessibilityIdentifier("sticker-\(preset.id)")
                 }
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 1)
+            .frame(height: 36)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
         }
     }
 
@@ -1046,9 +994,11 @@ struct TextPanel: View {
                 .foregroundStyle(.white)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 0)
                 .frame(height: 32)
-                .background(.white.opacity(0.10), in: .rect(cornerRadius: 11))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(.white.opacity(0.16)).frame(height: 0.5)
+                }
                 .accessibilityLabel("选中图层文字")
 
                 Button {
@@ -1056,12 +1006,11 @@ struct TextPanel: View {
                 } label: {
                     Image(systemName: "plus.square.on.square")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundStyle(.white.opacity(0.72))
                         .frame(width: 32, height: 32)
-                        .contentShape(Circle())
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("复制图层")
 
                 Button {
@@ -1071,55 +1020,46 @@ struct TextPanel: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.red)
                         .frame(width: 32, height: 32)
-                        .contentShape(Circle())
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("删除图层")
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 20) {
                     ForEach(OverlayFontStyle.allCases) { style in
                         let isSelected = overlay.fontStyle == style
-                        Button {
+                        FlatTabButton(title: style.title, isSelected: isSelected, fontSize: 11.5, height: 30) {
                             model.mutateOverlay(id: overlay.id, commit: true) { $0.fontStyle = style }
-                        } label: {
-                            Text(style.title)
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.84))
-                                .padding(.horizontal, 10)
-                                .frame(height: 26)
-                                .contentShape(.capsule)
                         }
-                        .buttonStyle(.plain)
-                        .glassEffect(
-                            isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                            in: .capsule
-                        )
                         .accessibilityLabel(style.title)
                     }
 
-                    Divider()
-                        .frame(height: 18)
-                        .overlay(.white.opacity(0.2))
-                        .padding(.horizontal, 2)
+                    Rectangle()
+                        .fill(.white.opacity(0.14))
+                        .frame(width: 0.5, height: 16)
 
                     Button {
                         model.mutateOverlay(id: overlay.id, commit: true) { $0.hasBackground.toggle() }
                     } label: {
-                        Label("底色", systemImage: overlay.hasBackground ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(overlay.hasBackground ? Color.yellow : Color.white.opacity(0.8))
-                            .padding(.horizontal, 9)
-                            .frame(height: 26)
-                            .contentShape(.capsule)
+                        HStack(spacing: 4) {
+                            Image(systemName: overlay.hasBackground ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("底色")
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(overlay.hasBackground ? EditorPalette.yellow : Color.white.opacity(0.66))
+                        .frame(height: 30)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
                     .accessibilityLabel("文字底色")
                 }
-                .padding(.horizontal, 2)
+                .frame(height: 30)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -1216,10 +1156,10 @@ struct TextPanel: View {
             .accessibilityLabel(title)
 
             Text(title == "字号" ? "\(Int((value * 100).rounded()))" : String(format: "%+.0f°", value))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.82))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(EditorPalette.yellow)
                 .monospacedDigit()
-                .frame(width: 34, alignment: .trailing)
+                .frame(width: 38, alignment: .trailing)
         }
     }
 
@@ -1385,42 +1325,52 @@ struct LUTPanel: View {
     var body: some View {
         VStack(spacing: 7) {
             logHeader
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
             logProfileRow
 
             if let profile = model.recipe.logProfile {
                 Text("\(profile.title) · \(profile.summary)")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.58))
+                    .foregroundStyle(.white.opacity(0.54))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 20)
 
                 logControlRow
+                    .padding(.horizontal, 20)
                 logSliderRow
+                    .padding(.horizontal, 20)
             } else {
                 Text("拍摄 Log 素材后选择对应曲线，将灰平画面还原为 Rec.709 再叠加创意 LUT")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.52))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 20)
             }
 
-            Divider()
-                .overlay(.white.opacity(0.20))
+            Rectangle()
+                .fill(EditorPalette.softHairline)
+                .frame(height: 0.5)
+                .padding(.horizontal, 20)
                 .padding(.vertical, 1)
 
             lutHeader
+                .padding(.horizontal, 20)
             lutThumbnailRow
 
             if model.recipe.lutID != nil {
                 lutIntensityRow
+                    .padding(.horizontal, 20)
             }
 
             if let url = model.exportedCubeURL {
                 exportShareRow(url: url)
+                    .padding(.horizontal, 20)
             }
         }
+        .padding(.bottom, 2)
         .animation(.snappy(duration: 0.2), value: model.recipe.logProfile)
         .animation(.snappy(duration: 0.2), value: model.recipe.lutID)
         .animation(.snappy(duration: 0.2), value: model.exportedCubeURL)
@@ -1443,17 +1393,14 @@ struct LUTPanel: View {
     // MARK: LOG section
 
     private var logHeader: some View {
-        HStack(spacing: 6) {
-            Label("LOG 还原", systemImage: "waveform.path.ecg.rectangle")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.82))
-            if let profile = model.recipe.logProfile {
+        HStack(spacing: 8) {
+            Text("LOG 还原")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white.opacity(0.86))
+            if model.recipe.logProfile != nil {
                 Text("→ Rec.709")
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.yellow.opacity(0.95))
-                    .padding(.horizontal, 6)
-                    .frame(height: 18)
-                    .background(.yellow.opacity(0.14), in: .capsule)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(EditorPalette.yellow)
             }
             Spacer(minLength: 0)
             if model.recipe.hasProColorLook || model.recipe.logProfile != nil {
@@ -1463,22 +1410,20 @@ struct LUTPanel: View {
                     }
                 } label: {
                     Text("重置 LUT/LOG")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.yellow)
-                        .padding(.horizontal, 8)
-                        .frame(height: 24)
-                        .contentShape(.capsule)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(EditorPalette.yellow)
+                        .frame(height: 26)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("lut-reset")
             }
         }
-        .padding(.horizontal, 2)
     }
 
     private var logProfileRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 20) {
                 logChip(title: "关闭", subtitle: "普通素材", selected: model.recipe.logProfile == nil, identifier: "log-chip-none") {
                     model.selectLogProfile(nil)
                 }
@@ -1493,81 +1438,62 @@ struct LUTPanel: View {
                     }
                 }
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 1)
+            .padding(.horizontal, 20)
+            .frame(height: 36)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
         }
     }
 
     private func logChip(title: String, subtitle: String, selected: Bool, identifier: String, action: @escaping () -> Void) -> some View {
-        Button {
+        FlatTabButton(title: title, isSelected: selected) {
             withAnimation(.snappy(duration: 0.2)) {
                 action()
             }
-        } label: {
-            VStack(spacing: 0) {
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.system(size: 8, weight: .medium))
-                    .opacity(0.72)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(selected ? Color.black : Color.white.opacity(0.86))
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .contentShape(.rect(cornerRadius: 11))
         }
-        .buttonStyle(.plain)
-        .glassEffect(
-            selected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: 11)
-        )
         .accessibilityLabel("LOG \(title)")
+        .accessibilityHint(subtitle)
         .accessibilityIdentifier(identifier)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var logControlRow: some View {
-        HStack(spacing: 6) {
-            ForEach(LOGTool.allCases) { tool in
-                let selected = model.selectedLOGTool == tool
-                Button {
-                    withAnimation(.snappy(duration: 0.2)) {
-                        model.selectedLOGTool = tool
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                ForEach(LOGTool.allCases) { tool in
+                    let selected = model.selectedLOGTool == tool
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) {
+                            model.selectedLOGTool = tool
+                        }
+                    } label: {
+                        Text("\(tool.shortTitle) \(tool.displayValue(tool.value(in: model.recipe)))")
+                            .font(.system(size: 11.5, weight: selected ? .bold : .medium))
+                            .foregroundStyle(selected ? EditorPalette.yellow : Color.white.opacity(0.56))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .frame(height: 32)
+                            .overlay(alignment: .bottom) {
+                                if selected {
+                                    Rectangle().fill(EditorPalette.yellow).frame(height: 2)
+                                }
+                            }
+                            .contentShape(.rect)
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: tool.symbol)
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(tool.shortTitle)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        Text(tool.displayValue(tool.value(in: model.recipe)))
-                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                            .opacity(0.8)
-                    }
-                    .foregroundStyle(selected ? Color.black : Color.white.opacity(0.86))
-                    .padding(.horizontal, 8)
-                    .frame(height: 28)
-                    .contentShape(.capsule)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("LOG \(tool.title)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .glassEffect(
-                    selected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                    in: .capsule
-                )
-                .accessibilityLabel("LOG \(tool.title)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            .frame(height: 32)
         }
-        .padding(.horizontal, 2)
     }
 
     private var logSliderRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text(model.selectedLOGTool.shortTitle)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.78))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.58))
                 .frame(width: 34, alignment: .leading)
                 .lineLimit(1)
 
@@ -1578,59 +1504,56 @@ struct LUTPanel: View {
                 ),
                 in: model.selectedLOGTool.range
             )
-            .tint(.yellow)
+            .tint(EditorPalette.yellow)
             .controlSize(.small)
             .accessibilityLabel("LOG \(model.selectedLOGTool.title)")
 
             Text(model.selectedLOGTool.displayValue(model.selectedLOGValue))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(EditorPalette.yellow)
                 .monospacedDigit()
-                .frame(width: 58, alignment: .trailing)
+                .frame(width: 60, alignment: .trailing)
 
             Button {
                 model.resetLOGTool()
             } label: {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.white.opacity(0.72))
                     .frame(width: 26, height: 26)
-                    .contentShape(Circle())
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .opacity(abs(model.selectedLOGValue - model.selectedLOGTool.neutralValue) > 0.0001 ? 1 : 0.3)
             .disabled(abs(model.selectedLOGValue - model.selectedLOGTool.neutralValue) <= 0.0001)
             .accessibilityLabel("重置 LOG \(model.selectedLOGTool.title)")
         }
-        .padding(.horizontal, 2)
     }
 
     // MARK: LUT section
 
     private var lutHeader: some View {
-        HStack(spacing: 6) {
-            Label("创意 LUT", systemImage: "cube.transparent")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.82))
+        HStack(spacing: 8) {
+            Text("创意 LUT")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white.opacity(0.86))
             if let item = model.selectedLUTItem {
                 Text(item.title)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.yellow)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(EditorPalette.yellow)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
             Button {
                 showsImporter = true
             } label: {
-                Label("导入 .cube", systemImage: "plus")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .padding(.horizontal, 9)
-                    .frame(height: 26)
-                    .contentShape(.capsule)
+                Text("导入 .cube")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.82))
+                    .frame(height: 28)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
             .accessibilityIdentifier("lut-import")
             .accessibilityLabel("导入 LUT")
 
@@ -1639,20 +1562,17 @@ struct LUTPanel: View {
                     model.exportLookCube()
                 }
             } label: {
-                Label("导出 .cube", systemImage: "square.and.arrow.up")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(model.recipe.isIdentity ? .white.opacity(0.35) : .yellow)
-                    .padding(.horizontal, 9)
-                    .frame(height: 26)
-                    .contentShape(.capsule)
+                Text("导出 .cube")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(model.recipe.isIdentity ? Color.white.opacity(0.32) : EditorPalette.yellow)
+                    .frame(height: 28)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
             .disabled(model.recipe.isIdentity)
             .accessibilityIdentifier("lut-export")
             .accessibilityLabel("导出当前调色为 LUT")
         }
-        .padding(.horizontal, 2)
     }
 
     private var lutThumbnailRow: some View {
@@ -1677,7 +1597,7 @@ struct LUTPanel: View {
                     )
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 20)
             .padding(.vertical, 2)
         }
     }
@@ -1709,38 +1629,38 @@ struct LUTPanel: View {
                         )
                     }
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 13)
-                            .stroke(Color.yellow, lineWidth: 2.5)
+                        Rectangle()
+                            .stroke(EditorPalette.yellow, lineWidth: 2)
                     }
                 }
                 .frame(width: 58, height: 58)
-                .clipShape(.rect(cornerRadius: 13))
+                .clipped()
                 .overlay(alignment: .topLeading) {
                     if isImported {
                         Text("导入")
-                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(.black)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 2)
-                            .background(.white.opacity(0.88), in: .capsule)
-                            .padding(3)
+                            .background(.white.opacity(0.88))
+                            .padding(2)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.yellow)
-                            .background(Circle().fill(.black.opacity(0.55)).padding(2))
-                            .padding(3)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.black)
+                            .frame(width: 17, height: 17)
+                            .background(EditorPalette.yellow)
                     }
                 }
 
                 Text(title)
-                    .font(.system(size: 10, weight: isSelected ? .bold : .medium))
-                    .foregroundStyle(isSelected ? Color.yellow : Color.white.opacity(0.82))
+                    .font(.system(size: 9.5, weight: isSelected ? .bold : .medium))
+                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.78))
                     .lineLimit(1)
-                    .frame(maxWidth: 66)
+                    .frame(maxWidth: 64)
             }
             .contentShape(.rect)
         }
@@ -1751,10 +1671,10 @@ struct LUTPanel: View {
     }
 
     private var lutIntensityRow: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text("强度")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.75))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.58))
                 .frame(width: 30, alignment: .leading)
 
             Slider(
@@ -1764,25 +1684,25 @@ struct LUTPanel: View {
                 ),
                 in: 0...1
             )
-            .tint(.yellow)
+            .tint(EditorPalette.yellow)
             .controlSize(.small)
             .accessibilityLabel("LUT 强度")
             .accessibilityIdentifier("lut-intensity")
 
             Text("\(Int((model.recipe.lutIntensity * 100).rounded()))%")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(EditorPalette.yellow)
                 .monospacedDigit()
-                .frame(width: 38, alignment: .trailing)
+                .frame(width: 40, alignment: .trailing)
 
             Button {
                 model.setLUTIntensity(1)
             } label: {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.white.opacity(0.72))
                     .frame(width: 26, height: 26)
-                    .contentShape(Circle())
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .opacity(abs(model.recipe.lutIntensity - 1) > 0.0001 ? 1 : 0.3)
@@ -1799,14 +1719,13 @@ struct LUTPanel: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.red.opacity(0.9))
                         .frame(width: 26, height: 26)
-                        .contentShape(Circle())
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("移除导入的 LUT")
                 .accessibilityIdentifier("lut-delete-imported")
             }
         }
-        .padding(.horizontal, 2)
     }
 
     private func exportShareRow(url: URL) -> some View {
@@ -1816,33 +1735,30 @@ struct LUTPanel: View {
                 .foregroundStyle(.green)
             Text(url.lastPathComponent)
                 .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(.white.opacity(0.78))
                 .lineLimit(1)
             Spacer(minLength: 0)
             ShareLink(item: url) {
-                Label("分享", systemImage: "square.and.arrow.up")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 10)
+                Text("分享")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(EditorPalette.yellow)
                     .frame(height: 26)
-                    .contentShape(.capsule)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
             .accessibilityIdentifier("lut-share")
             Button {
                 model.clearExportedCube()
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(width: 24, height: 24)
-                    .contentShape(Circle())
+                    .foregroundStyle(.white.opacity(0.62))
+                    .frame(width: 26, height: 26)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("收起导出结果")
         }
-        .padding(.horizontal, 2)
     }
 }
 
@@ -1857,15 +1773,18 @@ struct PanelActionChip: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(disabled ? tint.opacity(0.35) : tint)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .contentShape(.capsule)
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(disabled ? tint.opacity(0.35) : tint)
+            .frame(height: 32)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
         .disabled(disabled)
         .opacity(disabled ? 0.55 : 1)
         .accessibilityLabel(title)

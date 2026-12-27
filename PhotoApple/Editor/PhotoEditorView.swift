@@ -25,14 +25,14 @@ struct PhotoEditorView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 Color.clear.frame(height: 46)
-                Spacer(minLength: 0)
                 canvas
-                Spacer(minLength: 0)
-                bottomStudio
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 4)
+                panelContainer
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                modeBar
+                    .background(EditorPalette.dock.ignoresSafeArea(edges: .bottom))
             }
 
             VStack {
@@ -139,27 +139,17 @@ struct PhotoEditorView: View {
     // MARK: - Top bar
 
     private var topBar: some View {
-        HStack(spacing: 8) {
-            GlassIconButton(systemName: "xmark", size: 42) {
+        HStack(spacing: 4) {
+            topIconButton("xmark", label: "关闭", identifier: "editor-close") {
                 leaveCurrentMode()
                 dismiss()
             }
-            .accessibilityLabel("关闭")
-            .accessibilityIdentifier("editor-close")
-
-            GlassIconButton(systemName: "arrow.uturn.backward", size: 42) {
+            topIconButton("arrow.uturn.backward", label: "撤销", disabled: !model.canUndo) {
                 model.undo()
             }
-            .opacity(model.canUndo ? 1 : 0.35)
-            .disabled(!model.canUndo)
-            .accessibilityLabel("撤销")
-
-            GlassIconButton(systemName: "arrow.uturn.forward", size: 42) {
+            topIconButton("arrow.uturn.forward", label: "重做", disabled: !model.canRedo) {
                 model.redo()
             }
-            .opacity(model.canRedo ? 1 : 0.35)
-            .disabled(!model.canRedo)
-            .accessibilityLabel("重做")
 
             Spacer()
 
@@ -167,13 +157,12 @@ struct PhotoEditorView: View {
                 Task { await model.toggleFavorite() }
             } label: {
                 Image(systemName: model.isFavorite ? "heart.fill" : "heart")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(model.isFavorite ? Color.yellow : Color.white)
-                    .frame(width: 42, height: 42)
-                    .contentShape(Circle())
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(model.isFavorite ? EditorPalette.yellow : Color.white)
+                    .frame(width: 38, height: 38)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(model.isFavorite ? "取消收藏" : "收藏")
 
             Button {
@@ -181,18 +170,41 @@ struct PhotoEditorView: View {
                 Task { await model.saveCopy() }
             } label: {
                 if model.isSaving {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).tint(EditorPalette.yellow)
                 } else {
                     Text(model.isLivePhoto ? "保存实况" : "保存副本")
                 }
             }
-            .font(.footnote.weight(.semibold))
-            .buttonStyle(.glassProminent)
-            .tint(.yellow)
+            .font(.system(size: 14.5, weight: .bold))
+            .foregroundStyle(EditorPalette.yellow)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 8)
+            .frame(height: 38)
+            .contentShape(.rect)
             .disabled(model.isSaving || model.isLoading)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+    }
+
+    private func topIconButton(
+        _ systemName: String,
+        label: String,
+        identifier: String? = nil,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(disabled ? Color.white.opacity(0.28) : Color.white)
+                .frame(width: 38, height: 38)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier ?? "")
     }
 
     // MARK: - Canvas
@@ -200,12 +212,12 @@ struct PhotoEditorView: View {
     private var canvas: some View {
         GeometryReader { proxy in
             let container = CGSize(
-                width: max(proxy.size.width - 20, 1),
+                width: max(proxy.size.width, 1),
                 height: max(proxy.size.height, 1)
             )
             let imageRect = aspectFitRect(
                 imageSize: displayImage?.size ?? CGSize(width: 1, height: 1),
-                inside: CGRect(origin: CGPoint(x: 10, y: 0), size: container)
+                inside: CGRect(origin: .zero, size: container)
             )
 
             ZStack {
@@ -214,7 +226,6 @@ struct PhotoEditorView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: container.width, height: container.height)
-                        .clipShape(.rect(cornerRadius: 14))
                         .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
                 } else {
                     Color.clear
@@ -292,7 +303,10 @@ struct PhotoEditorView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .glassEffect(.regular, in: .capsule)
+                .background(Color.black.opacity(0.78))
+                .overlay {
+                    Rectangle().stroke(.white.opacity(0.12), lineWidth: 0.5)
+                }
                 .transition(.opacity)
                 .allowsHitTesting(false)
         }
@@ -306,14 +320,14 @@ struct PhotoEditorView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .glassEffect(.regular, in: .capsule)
+                .background(Color.black.opacity(0.68))
         } else if model.activeMode == .crop {
             Text("\(model.recipe.cropAspect.title)  ·  拉直 \(String(format: "%+.0f°", model.recipe.straighten))")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.85))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(.black.opacity(0.35), in: .capsule)
+                .background(Color.black.opacity(0.45))
                 .allowsHitTesting(false)
         } else if model.activeMode == .text, !model.recipe.overlays.isEmpty {
             Text("点选图层后拖动画面调整位置")
@@ -321,7 +335,7 @@ struct PhotoEditorView: View {
                 .foregroundStyle(.white.opacity(0.78))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(.black.opacity(0.35), in: .capsule)
+                .background(Color.black.opacity(0.45))
                 .allowsHitTesting(false)
         } else if showsCompareHint, !model.recipe.isIdentity, model.errorMessage == nil, model.savedMessage == nil {
             Text("按住画面对比原图")
@@ -329,71 +343,86 @@ struct PhotoEditorView: View {
                 .foregroundStyle(.white.opacity(0.72))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(.black.opacity(0.35), in: .capsule)
+                .background(Color.black.opacity(0.45))
                 .allowsHitTesting(false)
         }
     }
 
     // MARK: - Bottom studio
 
-    private var bottomStudio: some View {
-        VStack(spacing: 8) {
-            modeBar
-
-            Group {
-                switch model.activeMode {
-                case .adjust:
-                    AdjustPanel(model: model)
-                case .filter:
-                    FilterPanel(model: model)
-                case .portrait:
-                    PortraitPanel(model: model)
-                case .crop:
-                    CropPanel(model: model)
-                case .watermark:
-                    WatermarkPanel(model: model)
-                case .text:
-                    TextPanel(model: model, draftText: $draftText)
-                case .lut:
-                    LUTPanel(model: model)
-                }
+    /// 参数面板：全宽平铺在底部选择栏上方，直角、无卡片边框。
+    @ViewBuilder
+    private var panelContainer: some View {
+        Group {
+            switch model.activeMode {
+            case .adjust:
+                AdjustPanel(model: model)
+            case .filter:
+                FilterPanel(model: model)
+            case .portrait:
+                PortraitPanel(model: model)
+            case .crop:
+                CropPanel(model: model)
+            case .watermark:
+                WatermarkPanel(model: model)
+            case .text:
+                TextPanel(model: model, draftText: $draftText)
+            case .lut:
+                LUTPanel(model: model)
             }
-            .padding(12)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
-            .transition(.opacity)
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(.bottom, 8)
+        .background(EditorPalette.panel)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(EditorPalette.hairline)
+                .frame(height: 0.5)
+        }
+        .transition(.opacity)
     }
 
+    /// 底部一级选择栏：直角平铺，选中项使用黄色图标、文字与顶部短横线。
     private var modeBar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(EditorMode.allCases) { mode in
                 let isSelected = model.activeMode == mode
                 Button {
                     switchMode(mode)
                 } label: {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 4) {
                         Image(systemName: mode.symbol)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 20, weight: .semibold))
+                            .frame(height: 22)
                         Text(mode.title)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .font(.system(size: 9.5, weight: isSelected ? .bold : .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }
-                    .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.9))
+                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.58))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .contentShape(.rect(cornerRadius: 14))
+                    .frame(height: 56)
+                    .overlay(alignment: .top) {
+                        if isSelected {
+                            Rectangle()
+                                .fill(EditorPalette.yellow)
+                                .frame(width: 30, height: 2.5)
+                        }
+                    }
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(
-                    isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                    in: .rect(cornerRadius: 14)
-                )
                 .accessibilityLabel(mode.accessibilityLabel)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(.horizontal, 2)
+        .background(EditorPalette.dock)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(EditorPalette.hairline)
+                .frame(height: 0.5)
+        }
     }
 
     // MARK: - Screenshot / UI-test environment
@@ -562,7 +591,69 @@ struct EditorNoticeBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .background(Color.black.opacity(0.86))
+        .overlay {
+            Rectangle().stroke(tint.opacity(0.35), lineWidth: 0.7)
+        }
+    }
+}
+
+/// 编辑器平面布局配色：黑底、直角深色面板与系统黄强调色。
+enum EditorPalette {
+    static let yellow = Color(red: 1.0, green: 214.0 / 255.0, blue: 10.0 / 255.0)
+    static let panel = Color(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0)
+    static let dock = Color(red: 8.0 / 255.0, green: 8.0 / 255.0, blue: 10.0 / 255.0)
+    static let hairline = Color.white.opacity(0.10)
+    static let softHairline = Color.white.opacity(0.065)
+}
+
+/// 平面文字标签：直角下划线选中态，用于面板内的二级/三级文字菜单。
+struct FlatTabButton: View {
+    let title: String
+    let isSelected: Bool
+    var fontSize: CGFloat = 12.5
+    var height: CGFloat = 36
+    var underlineWidth: CGFloat? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: fontSize, weight: isSelected ? .bold : .medium))
+                .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.56))
+                .lineLimit(1)
+                .frame(height: height)
+                .overlay(alignment: .bottom) {
+                    if isSelected {
+                        Rectangle()
+                            .fill(EditorPalette.yellow)
+                            .frame(width: underlineWidth, height: 2)
+                    }
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// 平面图标按钮：只保留图标和命中区域，不再使用圆形玻璃底。
+struct FlatIconButton: View {
+    let systemName: String
+    var tint: Color = .white
+    var size: CGFloat = 26
+    var fontSize: CGFloat = 13
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: fontSize, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: size, height: size)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 
