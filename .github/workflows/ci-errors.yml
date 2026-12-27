@@ -4,13 +4,19 @@ on:
   workflow_run:
     workflows: ["iOS CI"]
     types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ci-errors.yml
 
 permissions:
-  actions: write
+  actions: read
   contents: write
 
 jobs:
   report:
+    if: github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
     steps:
       - name: Cancel stale runs
@@ -46,7 +52,36 @@ jobs:
           set -uo pipefail
           gh run view "$RUN_ID" --repo "$REPO" --log-failed > failed.log 2>&1 || true
           wc -c failed.log
-          { echo "== errors =="; grep -nE "error:|fatal error:|Testing failed|BUILD FAILED|xcodebuild: error|The following build commands failed|Compiling|SwiftCompile" failed.log | tail -260 || true; echo "== tail =="; tail -100 failed.log || true; } > report.txt
+          { echo "== errors =="; grep -nE "error:|fatal error:|Testing failed|BUILD FAILED|xcodebuild: error|The following build commands failed|Compiling|SwiftCompile" failed.log | tail -260 || true; echo "== tail =="; tail -120 failed.log || true; } > report.txt
+          rm -rf tr TestResults.xcresult.zip
+          if gh run download "$RUN_ID" --repo "$REPO" -n TestResults -D tr >/dev/null 2>&1 && [ -d tr ]; then
+            zip -qry TestResults.xcresult.zip tr
+          fi
           TAG=ci-logs
           gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --prerelease --title "CI logs" --notes "CI diagnostic logs" || true
           for i in 1 2 3 4 5; do gh release upload "$TAG" report.txt --repo "$REPO" --clobber && break || sleep 3; done
+          if [ -f TestResults.xcresult.zip ]; then
+            for i in 1 2 3 4 5; do gh release upload "$TAG" TestResults.xcresult.zip --repo "$REPO" --clobber && break || sleep 3; done
+          fi
+
+  manual-dump:
+    if: github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download latest completed iOS TestResults
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          RUN_ID=$(gh run list --repo "$REPO" --workflow ios.yml --status completed --limit 1 --json databaseId --jq '.[0].databaseId')
+          echo "Run: $RUN_ID"
+          rm -rf tr TestResults.xcresult.zip
+          gh run download "$RUN_ID" --repo "$REPO" -n TestResults -D tr || true
+          ls -la tr || true
+          if [ -d tr ]; then zip -qry TestResults.xcresult.zip tr; fi
+          TAG=ci-logs
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --prerelease --title "CI logs" --notes "CI diagnostic logs" || true
+          if [ -f TestResults.xcresult.zip ]; then
+            for i in 1 2 3 4 5; do gh release upload "$TAG" TestResults.xcresult.zip --repo "$REPO" --clobber && break || sleep 3; done
+          fi
