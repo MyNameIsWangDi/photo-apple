@@ -1,0 +1,124 @@
+import XCTest
+
+/// 模拟真实用户的关键流程：图库点按先预览、再进编辑；人像精修；滤镜强度；水印边框；拼图。
+final class FeatureFlowUITests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    private func launchLibrary() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["PHOTOAPPLE_INITIAL_TAB"] = "library"
+        app.launchEnvironment["PHOTOAPPLE_SCREENSHOT_MODE"] = "1"
+        app.launch()
+
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let labels = ["Allow Full Access", "允许完全访问", "允许完整访问", "Allow Access to All Photos"]
+        let deadline = Date().addingTimeInterval(18)
+        while Date() < deadline {
+            if app.buttons["选择"].exists { break }
+            var tapped = false
+            for label in labels {
+                for container in [springboard, app] {
+                    let button = container.buttons[label]
+                    if button.exists {
+                        button.tap()
+                        tapped = true
+                        break
+                    }
+                }
+                if tapped { break }
+            }
+            Thread.sleep(forTimeInterval: 0.4)
+        }
+        XCTAssertTrue(app.buttons["选择"].waitForExistence(timeout: 20), "图库应在授权后显示")
+        return app
+    }
+
+    @MainActor
+    private func openFirstPhotoEditor(_ app: XCUIApplication) {
+        let thumb = app.buttons.matching(NSPredicate(format: "label IN %@", ["照片缩略图", "实况照片缩略图"])).firstMatch
+        XCTAssertTrue(thumb.waitForExistence(timeout: 20), "图库应加载出照片缩略图")
+        thumb.tap()
+
+        let close = app.buttons["关闭"]
+        XCTAssertTrue(close.waitForExistence(timeout: 12), "点按缩略图应先进入预览页")
+        XCTAssertFalse(app.buttons["人像精修"].exists, "预览页不应直接是编辑器")
+
+        let edit = app.buttons["编辑照片"].exists ? app.buttons["编辑照片"] : app.buttons["编辑实况照片"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 12), "预览页应提供进入编辑的按钮")
+        edit.tap()
+
+        XCTAssertTrue(app.buttons["人像精修"].waitForExistence(timeout: 20), "编辑器应加载完成")
+    }
+
+    @MainActor
+    func testTapPhotoOpensPreviewThenPortraitEditor() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        app.buttons["人像精修"].tap()
+        XCTAssertTrue(app.buttons["一键美颜"].waitForExistence(timeout: 12), "人像面板应显示内容")
+        app.buttons["一键美颜"].tap()
+        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 6), "人像面板应可完成")
+        app.buttons["完成"].tap()
+
+        XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 10), "完成后应回到编辑器")
+        app.buttons["关闭"].tap()
+    }
+
+    @MainActor
+    func testFilterIntensityAndWatermarkFlow() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        let film = app.buttons["胶片"]
+        XCTAssertTrue(film.waitForExistence(timeout: 10), "预设栏应显示胶片滤镜")
+        film.tap()
+        XCTAssertTrue(app.staticTexts["强度"].waitForExistence(timeout: 8), "选择预设后应出现强度滑杆")
+
+        XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 8), "应有水印边框入口")
+        app.buttons["添加水印边框"].tap()
+
+        let polaroid = app.buttons["拍立得"]
+        XCTAssertTrue(polaroid.waitForExistence(timeout: 12), "水印面板应列出画框样式")
+        polaroid.tap()
+        XCTAssertTrue(app.staticTexts["实时预览"].waitForExistence(timeout: 10), "选择画框后应显示实时预览")
+        app.buttons["完成"].tap()
+
+        XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 10), "关闭水印面板后应回到编辑器")
+        app.buttons["关闭"].tap()
+    }
+
+    @MainActor
+    func testSelectThreePhotosAndOpenCollage() throws {
+        let app = launchLibrary()
+
+        let selectButton = app.buttons["选择"]
+        XCTAssertTrue(selectButton.waitForExistence(timeout: 10))
+        selectButton.tap()
+
+        let photos = app.buttons.matching(NSPredicate(format: "label == %@", "照片缩略图"))
+        XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 15), "图库至少应有 3 张照片用于拼图")
+        XCTAssertGreaterThanOrEqual(photos.count, 3, "图库至少应有 3 张照片用于拼图")
+        for index in 0..<3 {
+            let photo = photos.element(boundBy: index)
+            if photo.waitForExistence(timeout: 8) {
+                photo.tap()
+            }
+        }
+
+        let collageButton = app.buttons["拼图"]
+        XCTAssertTrue(collageButton.waitForExistence(timeout: 10), "选择照片后应出现拼图按钮")
+        collageButton.tap()
+
+        XCTAssertTrue(app.buttons["保存拼图到图库"].waitForExistence(timeout: 20), "拼图面板应显示并生成预览")
+        let magazineTemplate = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "杂志封面")).firstMatch
+        if magazineTemplate.exists {
+            magazineTemplate.tap()
+        }
+        XCTAssertTrue(app.buttons["保存拼图到图库"].waitForExistence(timeout: 10))
+        app.buttons["关闭"].tap()
+    }
+}

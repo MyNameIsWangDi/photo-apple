@@ -89,15 +89,15 @@ nonisolated enum FaceDetector {
 
         func center(of region: VNFaceLandmarkRegion2D?) -> CGPoint? {
             guard let region, region.pointCount > 0 else { return nil }
-            let count = Int(region.pointCount)
-            let points = UnsafeBufferPointer(start: region.normalizedPoints, count: count)
+            let points = region.normalizedPoints
+            guard !points.isEmpty else { return nil }
             var sumX: CGFloat = 0
             var sumY: CGFloat = 0
             for point in points {
                 sumX += CGFloat(point.x)
                 sumY += CGFloat(point.y)
             }
-            let n = CGFloat(count)
+            let n = CGFloat(points.count)
             let nx = box.minX + (sumX / n) * box.width
             let ny = box.minY + (sumY / n) * box.height
             return CGPoint(x: min(max(nx, 0), 1), y: min(max(ny, 0), 1))

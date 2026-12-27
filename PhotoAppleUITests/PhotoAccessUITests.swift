@@ -31,7 +31,11 @@ final class PhotoAccessUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.5)
         }
 
-        XCTAssertTrue(tapped, "Photo library full-access button should be tappable")
+        if !tapped {
+            // 权限可能已由其他 UI 测试授予，此时不会再弹系统弹窗，只要图库已可用即可。
+            tapped = app.buttons["选择"].waitForExistence(timeout: 12)
+        }
+        XCTAssertTrue(tapped, "Photo library full-access button should be tappable or access already granted")
         XCTAssertTrue(
             app.buttons["选择"].waitForExistence(timeout: 15) || app.staticTexts["图库"].exists,
             "Library screen should be visible after granting photo access"

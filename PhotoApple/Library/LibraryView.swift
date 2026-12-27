@@ -454,6 +454,12 @@ struct LibraryView: View {
         min(2.0, max(1.0, cellSide(width: width) * 0.018))
     }
 
+    private func cellAccessibilityLabel(for asset: PHAsset) -> String {
+        if asset.mediaType == .video { return "视频缩略图" }
+        if asset.mediaSubtypes.contains(.photoLive) { return "实况照片缩略图" }
+        return "照片缩略图"
+    }
+
     private func assetCell(_ asset: PHAsset, cellSide: CGFloat, cornerRadius: CGFloat, showsBadges: Bool) -> some View {
         let isSelected = model.selectedIDs.contains(asset.localIdentifier)
         let checkSize = min(22.0, max(12.0, cellSide * 0.28))
@@ -486,6 +492,7 @@ struct LibraryView: View {
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(cellAccessibilityLabel(for: asset))
         .contextMenu {
             Button {
                 if !model.isSelecting {

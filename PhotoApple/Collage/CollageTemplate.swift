@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 
 /// 拼图模板：每个模板给出固定画幅、背景色与 1～9 个槽位的归一化布局。
-nonisolated enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
+enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
     case grid4
     case hero
     case magazine
@@ -146,7 +146,7 @@ nonisolated enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, 
         case .filmstrip:
             return Self.filmSlots(count: count, in: available, gap: gap)
         case .polaroid:
-            return Self.polaroidSlots(count: count, in: available)
+            return Self.polaroidSlots(count: count, in: available, gap: gap)
         case .grid4, .hero:
             break
         }
@@ -250,7 +250,7 @@ nonisolated enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, 
         return columns(count: count, in: frameRect, gap: gap)
     }
 
-    private static func polaroidSlots(count: Int, in rect: CGRect) -> [CGRect] {
+    private static func polaroidSlots(count: Int, in rect: CGRect, gap: CGFloat) -> [CGRect] {
         let cardGap = gap * 0.45
         let count = max(1, count)
         switch count {
@@ -274,9 +274,9 @@ nonisolated enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, 
             ]
         case 3:
             let width = (rect.width - cardGap) / 2
-            let height = width * 1.22
-            let rowHeight = height * 1.12 + cardGap
-            let topY = rect.minY + (rect.height - rowHeight) / 2
+            // 两行卡片必须整体落在可用矩形内：上排略微倾斜的余量按 2.04 倍高度预留。
+            let height = min(width * 1.22, (rect.height - cardGap) / 2.04)
+            let topY = rect.midY - (height * 2 + cardGap) / 2
             let bottomY = topY + height + cardGap
             let topOffset = (rect.width - (width * 2 + cardGap)) / 2
             let bottomOffset = topOffset

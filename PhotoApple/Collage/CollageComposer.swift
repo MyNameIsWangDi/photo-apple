@@ -3,13 +3,14 @@ import Foundation
 import UIKit
 
 /// 将多张图片按模板合成为固定画幅的拼图，直接输出 UIImage 供预览与保存。
-nonisolated enum CollageComposer {
-    private static let dateFormatter: DateFormatter = {
+enum CollageComposer {
+    /// DateFormatter 不是 Sendable，按需创建，避免成为非隔离类型的共享静态状态。
+    private static func issueDateString(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy.MM.dd"
-        return formatter
-    }()
+        return formatter.string(from: date)
+    }
 
     static func render(
         template: CollageTemplate,
@@ -217,7 +218,7 @@ nonisolated enum CollageComposer {
         let issueFont = UIFont.systemFont(ofSize: max(7, side * 0.022), weight: .semibold)
         let issueParagraph = NSMutableParagraphStyle()
         issueParagraph.alignment = .right
-        let issue = NSAttributedString(string: dateFormatter.string(from: date), attributes: [
+        let issue = NSAttributedString(string: issueDateString(date), attributes: [
             .font: issueFont,
             .foregroundColor: secondary,
             .kern: 1.8,
