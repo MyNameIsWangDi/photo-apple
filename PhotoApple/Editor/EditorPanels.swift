@@ -209,7 +209,8 @@ struct FilterPanel: View {
                         category == item ? .regular.tint(.yellow).interactive() : .regular.interactive(),
                         in: .capsule
                     )
-                    .accessibilityLabel(item.title)
+                    // 分类胶囊与滤镜预设可能同名（如“胶片”），补充前缀避免无障碍元素重名。
+                    .accessibilityLabel("分类 \(item.title)")
                     .accessibilityAddTraits(category == item ? .isSelected : [])
                 }
             }
