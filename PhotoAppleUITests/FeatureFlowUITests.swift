@@ -51,6 +51,7 @@ final class FeatureFlowUITests: XCTestCase {
         edit.tap()
 
         XCTAssertTrue(app.buttons["人像精修"].waitForExistence(timeout: 20), "编辑器应加载完成")
+        XCTAssertTrue(app.buttons["调整"].exists, "内联工作台应显示一级模式胶囊")
     }
 
     @MainActor
@@ -61,10 +62,11 @@ final class FeatureFlowUITests: XCTestCase {
         app.buttons["人像精修"].tap()
         XCTAssertTrue(app.buttons["一键美颜"].waitForExistence(timeout: 12), "人像面板应显示内容")
         app.buttons["一键美颜"].tap()
-        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 6), "人像面板应可完成")
-        app.buttons["完成"].tap()
-
-        XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 10), "完成后应回到编辑器")
+        XCTAssertTrue(app.buttons["一键美颜"].isSelected, "点按后一键美颜卡片应处于选中态")
+        XCTAssertTrue(app.buttons["添加水印边框"].exists, "内联工作台无需弹窗确认即可继续切换模式")
+        XCTAssertFalse(app.buttons["完成"].exists, "V9 内联面板不应再出现弹窗式完成按钮")
+        app.buttons["人像精修"].tap()
+        XCTAssertTrue(app.buttons["一键美颜"].exists)
         app.buttons["editor-close"].tap()
     }
 
@@ -73,6 +75,7 @@ final class FeatureFlowUITests: XCTestCase {
         let app = launchLibrary()
         openFirstPhotoEditor(app)
 
+        app.buttons["滤镜"].tap()
         let film = app.buttons["胶片"]
         XCTAssertTrue(film.waitForExistence(timeout: 10), "预设栏应显示胶片滤镜")
         film.tap()
@@ -85,9 +88,10 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(whiteFrame.waitForExistence(timeout: 12), "水印面板应列出画框样式")
         whiteFrame.tap()
         XCTAssertTrue(app.staticTexts["实时预览"].waitForExistence(timeout: 10), "选择画框后应显示实时预览")
-        app.buttons["完成"].tap()
+        XCTAssertTrue(app.textFields["副标题"].exists, "水印面板应内联提供副标题输入")
 
-        XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 10), "关闭水印面板后应回到编辑器")
+        app.buttons["调整"].tap()
+        XCTAssertTrue(app.staticTexts["实时预览"].waitForNonExistence(timeout: 4), "切换模式应直接收起水印面板")
         app.buttons["editor-close"].tap()
     }
 
@@ -120,6 +124,34 @@ final class FeatureFlowUITests: XCTestCase {
             magazineTemplate.tap()
         }
         XCTAssertTrue(app.buttons["保存拼图到图库"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["重置拼图样式"].exists, "拼图页应内联提供样式重置")
+        XCTAssertTrue(app.buttons["背景 雾粉"].exists, "拼图页应内联提供背景色板")
         app.buttons["collage-close"].tap()
+    }
+
+    @MainActor
+    func testCameraInlineToolsTrayAndModeStrip() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PHOTOAPPLE_SCREENSHOT_MODE"] = "1"
+        app.launch()
+
+        XCTAssertTrue(app.buttons["camera-tools-toggle"].waitForExistence(timeout: 12), "相机页应显示顶部工具入口")
+        XCTAssertTrue(app.buttons["camera-mode-photo"].exists, "相机页应显示内联模式条")
+        XCTAssertTrue(app.buttons["camera-mode-video"].exists)
+        XCTAssertTrue(app.buttons["camera-mode-pro"].exists)
+
+        app.buttons["camera-tools-toggle"].tap()
+        XCTAssertTrue(app.buttons["camera-tools-collapse"].waitForExistence(timeout: 8), "工具托盘应在页面内联展开，而非弹窗")
+        XCTAssertTrue(app.buttons["网格"].exists, "内联托盘应包含网格工具")
+        app.buttons["camera-tools-collapse"].tap()
+        XCTAssertTrue(app.buttons["camera-tools-collapse"].waitForNonExistence(timeout: 4), "收起后托盘应消失")
+
+        app.buttons["camera-mode-pro"].tap()
+        XCTAssertTrue(app.buttons["camera-mode-pro"].isSelected, "模式条应可直接选择专业模式")
+        XCTAssertTrue(app.buttons["ISO"].waitForExistence(timeout: 6), "专业模式应显示参数圆钮行")
+
+        app.buttons["camera-mode-video"].tap()
+        XCTAssertTrue(app.buttons["camera-mode-video"].isSelected)
+        XCTAssertFalse(app.buttons["ISO"].waitForExistence(timeout: 2), "切回视频模式应隐藏专业参数行")
     }
 }

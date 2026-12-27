@@ -12,34 +12,37 @@ struct InfoRow: Identifiable {
 }
 
 /// 照片 / 视频详细信息面板：读取系统相册资源与 EXIF 元数据，全部在设备端完成。
+/// 以预览页内联卡片方式展示，不再使用 modal sheet。
 struct AssetInfoView: View {
     let asset: PHAsset
+    var onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var rows: [InfoRow] = []
     @State private var isLoading = true
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             HStack {
-                Text(asset.mediaType == .video ? "视频信息" : "照片信息")
+                Label(asset.mediaType == .video ? "视频信息" : "照片信息", systemImage: "info.circle")
                     .font(.headline)
                     .foregroundStyle(.white)
                 Spacer()
-                Button("完成") { dismiss() }
+                Button("完成") { close() }
                     .font(.footnote.weight(.semibold))
                     .buttonStyle(.glassProminent)
                     .tint(.yellow)
+                    .accessibilityIdentifier("info-close")
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 18)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
 
             if isLoading {
                 ProgressView("正在读取信息…")
                     .tint(.yellow)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 180)
             } else if rows.isEmpty {
                 ContentUnavailableView("暂无可用信息", systemImage: "info.circle")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 180)
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -67,18 +70,31 @@ struct AssetInfoView: View {
                             }
                         }
                     }
-                    .glassEffect(.regular, in: .rect(cornerRadius: 22))
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 18)
+                    .background(.white.opacity(0.06), in: .rect(cornerRadius: 18))
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
+        .frame(maxWidth: .infinity)
+        .frame(maxHeight: 430)
+        .background(.black.opacity(0.86), in: .rect(cornerRadius: 26))
+        .overlay {
+            RoundedRectangle(cornerRadius: 26)
+                .stroke(.white.opacity(0.16), lineWidth: 0.8)
+        }
+        .clipShape(.rect(cornerRadius: 26))
+        .shadow(color: .black.opacity(0.45), radius: 24, y: 8)
         .preferredColorScheme(.dark)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         .task { await load() }
+    }
+
+    private func close() {
+        if let onClose {
+            onClose()
+        } else {
+            dismiss()
+        }
     }
 
     // MARK: - Loading

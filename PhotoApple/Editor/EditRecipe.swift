@@ -15,7 +15,9 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
     case highlights
     case shadows
     case clarity
+    case glow
     case sharpness
+    case hue
     case vignette
     case grain
     case fade
@@ -33,7 +35,9 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .highlights: return "高光"
         case .shadows: return "阴影"
         case .clarity: return "清晰度"
+        case .glow: return "柔光"
         case .sharpness: return "锐化"
+        case .hue: return "色相"
         case .vignette: return "暗角"
         case .grain: return "颗粒"
         case .fade: return "褪色"
@@ -51,7 +55,9 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .highlights: return "sun.haze.fill"
         case .shadows: return "moon.fill"
         case .clarity: return "wand.and.rays"
+        case .glow: return "sun.max.circle.fill"
         case .sharpness: return "sparkles"
+        case .hue: return "paintbrush.pointed.fill"
         case .vignette: return "camera.filters"
         case .grain: return "aqi.medium"
         case .fade: return "square.on.square"
@@ -69,7 +75,9 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .highlights: return -1.0...1.0
         case .shadows: return -1.0...1.0
         case .clarity: return 0.0...1.0
+        case .glow: return 0.0...1.0
         case .sharpness: return 0.0...1.0
+        case .hue: return -180.0...180.0
         case .vignette: return 0.0...1.0
         case .grain: return 0.0...1.0
         case .fade: return 0.0...1.0
@@ -88,8 +96,10 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
             return "\(Int(value.rounded()))K"
         case .highlights, .shadows:
             return String(format: "%+.0f", value * 100)
-        case .clarity, .sharpness, .vignette, .grain, .fade:
+        case .clarity, .glow, .sharpness, .vignette, .grain, .fade:
             return "\(Int((value * 100).rounded()))"
+        case .hue:
+            return String(format: "%+.0f°", value)
         }
     }
 }
@@ -100,8 +110,11 @@ nonisolated enum CropAspect: String, CaseIterable, Identifiable, Codable, Sendab
     case square
     case portrait4x5
     case portrait3x4
+    case portrait2x3
     case landscape4x3
+    case landscape3x2
     case wide16x9
+    case tall9x16
 
     var id: String { rawValue }
 
@@ -111,8 +124,11 @@ nonisolated enum CropAspect: String, CaseIterable, Identifiable, Codable, Sendab
         case .square: return "1:1"
         case .portrait4x5: return "4:5"
         case .portrait3x4: return "3:4"
+        case .portrait2x3: return "2:3"
         case .landscape4x3: return "4:3"
+        case .landscape3x2: return "3:2"
         case .wide16x9: return "16:9"
+        case .tall9x16: return "9:16"
         }
     }
 
@@ -123,8 +139,11 @@ nonisolated enum CropAspect: String, CaseIterable, Identifiable, Codable, Sendab
         case .square: return 1
         case .portrait4x5: return 4.0 / 5.0
         case .portrait3x4: return 3.0 / 4.0
+        case .portrait2x3: return 2.0 / 3.0
         case .landscape4x3: return 4.0 / 3.0
+        case .landscape3x2: return 3.0 / 2.0
         case .wide16x9: return 16.0 / 9.0
+        case .tall9x16: return 9.0 / 16.0
         }
     }
 }
@@ -190,6 +209,8 @@ nonisolated enum WatermarkAlignment: String, CaseIterable, Identifiable, Codable
 nonisolated struct WatermarkSettings: Codable, Equatable, Sendable {
     var style: WatermarkFrameStyle = .none
     var text: String = "PhotoApple"
+    /// 副标题/地点 / 拍摄备注（可选）。
+    var subtitle: String = ""
     var showDate: Bool = true
     var alignment: WatermarkAlignment = .center
     /// 边框粗细：相对照片短边的比例（0.03...0.12）。
@@ -213,19 +234,25 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var clarity: Double = 0         // 0...1
     var glow: Double = 0            // 0...1，柔光/高光溢出
     var sharpness: Double = 0       // 0...1
+    var hue: Double = 0             // 度，-180...180，色相旋转
     var vignette: Double = 0        // 0...1
     var grain: Double = 0           // 0...1
     var fade: Double = 0            // 0...1，胶片褪色/抬黑
     var cropAspect: CropAspect = .original
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
+    var straighten: Double = 0      // 度，-15...15，自动裁切校正
     var watermark = WatermarkSettings()
     var portrait = PortraitSettings()
+    var overlays: [TextOverlay] = []
 
     /// 是否进行了裁剪、旋转或镜像。
     var hasCropOrRotation: Bool {
-        cropAspect != .original || rotateQuarterTurns % 4 != 0 || flipHorizontal
+        cropAspect != .original || rotateQuarterTurns % 4 != 0 || flipHorizontal || abs(straighten) > 0.01
     }
+
+    /// 是否添加了文字或贴纸。
+    var hasOverlays: Bool { !overlays.isEmpty }
 
     /// 是否添加了水印边框。
     var hasWatermark: Bool { watermark.isEnabled }
@@ -245,12 +272,14 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && clarity == 0
             && glow == 0
             && sharpness == 0
+            && hue == 0
             && vignette == 0
             && grain == 0
             && fade == 0
             && !hasCropOrRotation
             && !hasWatermark
             && !hasPortrait
+            && overlays.isEmpty
     }
 
     func value(for tool: EditTool) -> Double {
@@ -264,7 +293,9 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .highlights: return highlights
         case .shadows: return shadows
         case .clarity: return clarity
+        case .glow: return glow
         case .sharpness: return sharpness
+        case .hue: return hue
         case .vignette: return vignette
         case .grain: return grain
         case .fade: return fade
@@ -283,7 +314,9 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .highlights: highlights = clamped
         case .shadows: shadows = clamped
         case .clarity: clarity = clamped
+        case .glow: glow = clamped
         case .sharpness: sharpness = clamped
+        case .hue: hue = clamped
         case .vignette: vignette = clamped
         case .grain: grain = clamped
         case .fade: fade = clamped
@@ -301,7 +334,9 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .highlights: return 0
         case .shadows: return 0
         case .clarity: return 0
+        case .glow: return 0
         case .sharpness: return 0
+        case .hue: return 0
         case .vignette: return 0
         case .grain: return 0
         case .fade: return 0
@@ -323,6 +358,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         result.clarity = style.clarity * t
         result.glow = style.glow * t
         result.sharpness = style.sharpness * t
+        result.hue = style.hue * t
         result.vignette = style.vignette * t
         result.grain = style.grain * t
         result.fade = style.fade * t
@@ -335,8 +371,10 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         live.cropAspect = .original
         live.rotateQuarterTurns = 0
         live.flipHorizontal = false
+        live.straighten = 0
         live.grain = 0
         live.watermark = WatermarkSettings()
+        live.overlays = []
         return live.apply(to: input, face: face)
     }
 
@@ -347,9 +385,14 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
 
     /// 带人脸几何信息的完整渲染：人像精修 -> 影调/色彩 -> 翻转/旋转/裁剪。
     func apply(to input: CIImage, face: FaceGeometry?) -> CIImage {
+        apply(to: input, faces: face.map { [$0] } ?? [])
+    }
+
+    /// 支持多人脸（合照）的完整渲染。
+    func apply(to input: CIImage, faces: [FaceGeometry]) -> CIImage {
         var image = input
         if !portrait.isIdentity {
-            image = PortraitProcessor.apply(portrait, to: image, face: face)
+            image = PortraitProcessor.apply(portrait, to: image, faces: faces)
         }
 
         if highlights != 0 || shadows != 0 {
@@ -388,6 +431,15 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             filter.amount = Float(vibrance)
             if let output = filter.outputImage {
                 image = output
+            }
+        }
+
+        if hue != 0 {
+            let filter = CIFilter.hueAdjust()
+            filter.inputImage = image
+            filter.angle = Float(hue * .pi / 180)
+            if let output = filter.outputImage {
+                image = output.cropped(to: input.extent)
             }
         }
 
@@ -508,6 +560,16 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             image = image.oriented(.left)
         default:
             break
+        }
+
+        // 拉直：CIFilter.straighten 会旋转并自动放大填满画幅，避免出现黑角
+        if abs(straighten) > 0.01 {
+            let filter = CIFilter.straighten()
+            filter.inputImage = image
+            filter.angle = Float(straighten * .pi / 180)
+            if let output = filter.outputImage?.cropped(to: input.extent) {
+                image = output
+            }
         }
 
         // 按比例中心裁剪

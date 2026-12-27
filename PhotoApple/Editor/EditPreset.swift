@@ -1,5 +1,41 @@
 import Foundation
 
+/// 滤镜分类（用于滤镜面板顶部的分组胶囊）。
+nonisolated enum PresetCategory: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case portrait
+    case film
+    case landscape
+    case mono
+
+    var id: String { rawValue }
+
+    var category: PresetCategory {
+        switch self {
+        case .clean, .soft, .cream, .peach:
+            return .portrait
+        case .film, .fuji, .ccd, .flash, .retro, .polaroid:
+            return .film
+        case .sunset, .blueHour, .mint, .cinematic, .night, .forest, .punch:
+            return .landscape
+        case .mono:
+            return .mono
+        case .original:
+            return .all
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .all: return "全部"
+        case .portrait: return "人像"
+        case .film: return "胶片"
+        case .landscape: return "风景"
+        case .mono: return "黑白"
+        }
+    }
+}
+
 /// 内置氛围滤镜 / 一键出片预设：本质是一组 EditRecipe 调色参数，可叠加人像、裁剪与水印，并支持强度调节。
 nonisolated enum EditPreset: String, CaseIterable, Identifiable, Sendable {
     case original

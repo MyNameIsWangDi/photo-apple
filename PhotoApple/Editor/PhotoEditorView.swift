@@ -1,13 +1,13 @@
 @preconcurrency import Photos
 import SwiftUI
 
+/// 单屏修图工作台：顶部操作栏 + 画布 + 底部内联工具面板。
+/// 所有工具都在同一页面内展开/收起，不再使用 sheet / alert 弹窗打断操作。
 struct PhotoEditorView: View {
     let asset: PHAsset
 
     @State private var model: PhotoEditorModel
-    @State private var showCropSheet = false
-    @State private var showWatermarkSheet = false
-    @State private var showPortraitSheet = false
+    @State private var draftText = ""
     @Environment(\.dismiss) private var dismiss
 
     init(asset: PHAsset) {
@@ -15,34 +15,26 @@ struct PhotoEditorView: View {
         _model = State(initialValue: PhotoEditorModel(asset: asset))
     }
 
+    private var displayImage: UIImage? {
+        model.isComparing ? model.originalImage : (model.previewImage ?? model.originalImage)
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
                 Spacer(minLength: 0)
                 canvas
                 Spacer(minLength: 0)
-                controlsPanel
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
+                bottomStudio
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 4)
             }
 
             VStack {
                 topBar
                 Spacer()
-            }
-
-            if let status = model.statusMessage {
-                Text(status)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.bottom, 330)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                    .allowsHitTesting(false)
             }
 
             if model.isLoading {
@@ -51,41 +43,11 @@ struct PhotoEditorView: View {
                     .tint(.white)
             }
         }
-        .animation(.snappy(duration: 0.25), value: model.statusMessage)
         .preferredColorScheme(.dark)
         .task {
             await model.load()
             #if DEBUG
-            if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_CROP"] == "1" {
-                try? await Task.sleep(for: .seconds(1))
-                showCropSheet = true
-            }
-            if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_WATERMARK"] == "1" {
-                try? await Task.sleep(for: .seconds(1))
-                let rawStyle = ProcessInfo.processInfo.environment["PHOTOAPPLE_WATERMARK_STYLE"] ?? ""
-                if let style = WatermarkFrameStyle(rawValue: rawStyle) {
-                    var settings = model.recipe.watermark
-                    settings.style = style
-                    model.updateWatermark(settings)
-                } else if model.recipe.watermark.style == .none {
-                    var settings = model.recipe.watermark
-                    settings.style = .white
-                    model.updateWatermark(settings)
-                }
-                showWatermarkSheet = true
-            }
-            if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_PORTRAIT"] == "1" {
-                try? await Task.sleep(for: .seconds(1))
-                if model.supportsPortrait {
-                    model.applyOneTapBeauty()
-                }
-                showPortraitSheet = true
-            }
-            if let rawPreset = ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_PRESET"],
-               let preset = EditPreset(rawValue: rawPreset) {
-                try? await Task.sleep(for: .milliseconds(600))
-                model.selectPreset(preset)
-            }
+            await applyScreenshotEnvironmentIfNeeded()
             #endif
         }
         .task(id: model.statusMessage) {
@@ -94,32 +56,51 @@ struct PhotoEditorView: View {
             if Task.isCancelled { return }
             model.statusMessage = nil
         }
-        .alert("提示", isPresented: alertBinding) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text(model.errorMessage ?? model.savedMessage ?? "")
-        }
-        .sheet(isPresented: $showCropSheet) {
-            CropRotateSheet(model: model)
-        }
-        .sheet(isPresented: $showWatermarkSheet) {
-            WatermarkSheet(model: model)
-        }
-        .sheet(isPresented: $showPortraitSheet) {
-            PortraitSheet(model: model)
+        .task(id: model.savedMessage) {
+            guard model.savedMessage != nil else { return }
+            try? await Task.sleep(for: .seconds(2.6))
+            if Task.isCancelled { return }
+            model.savedMessage = nil
         }
     }
 
-    private var alertBinding: Binding<Bool> {
-        Binding(
-            get: { model.errorMessage != nil || model.savedMessage != nil },
-            set: { newValue in
-                if !newValue {
-                    model.errorMessage = nil
-                    model.savedMessage = nil
-                }
-            }
-        )
+    // MARK: - Mode switching
+
+    private func switchMode(_ mode: EditorMode) {
+        guard model.activeMode != mode else { return }
+        leaveCurrentMode()
+        withAnimation(.snappy(duration: 0.25)) {
+            model.activeMode = mode
+        }
+        enterMode(mode)
+    }
+
+    private func enterMode(_ mode: EditorMode) {
+        switch mode {
+        case .portrait:
+            model.beginPortraitEditing()
+        case .watermark:
+            model.beginWatermarkEditing()
+        case .crop:
+            model.beginCropEditing()
+        default:
+            break
+        }
+    }
+
+    private func leaveCurrentMode() {
+        switch model.activeMode {
+        case .portrait:
+            model.endPortraitEditing()
+        case .watermark:
+            model.endWatermarkEditing()
+        case .crop:
+            model.endCropEditing()
+        case .text:
+            model.endOverlayEditing()
+        default:
+            break
+        }
     }
 
     // MARK: - Top bar
@@ -127,6 +108,7 @@ struct PhotoEditorView: View {
     private var topBar: some View {
         HStack(spacing: 8) {
             GlassIconButton(systemName: "xmark", size: 42) {
+                leaveCurrentMode()
                 dismiss()
             }
             .accessibilityLabel("关闭")
@@ -161,52 +143,8 @@ struct PhotoEditorView: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(model.isFavorite ? "取消收藏" : "收藏")
 
-            Menu {
-                Button {
-                    withAnimation(.snappy) {
-                        model.autoEnhance()
-                    }
-                } label: {
-                    Label("自动增强", systemImage: "wand.and.stars")
-                }
-                .disabled(!model.canAutoEnhance)
-
-                Divider()
-
-                Button {
-                    model.copyEdits()
-                } label: {
-                    Label("拷贝编辑参数", systemImage: "doc.on.doc")
-                }
-                Button {
-                    withAnimation(.snappy) {
-                        model.pasteEdits()
-                    }
-                } label: {
-                    Label("粘贴编辑参数", systemImage: "doc.on.clipboard")
-                }
-
-                Divider()
-
-                Button(role: .destructive) {
-                    withAnimation(.snappy) {
-                        model.resetAll()
-                    }
-                } label: {
-                    Label("重置全部", systemImage: "arrow.counterclockwise")
-                }
-                .disabled(model.recipe.isIdentity)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .contentShape(Circle())
-            }
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("更多编辑操作")
-
             Button {
+                leaveCurrentMode()
                 Task { await model.saveCopy() }
             } label: {
                 if model.isSaving {
@@ -227,509 +165,357 @@ struct PhotoEditorView: View {
     // MARK: - Canvas
 
     private var canvas: some View {
-        Group {
-            if let image = model.isComparing ? model.originalImage : (model.previewImage ?? model.originalImage) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(.rect(cornerRadius: 16))
-                    .padding(.horizontal, 10)
-            } else {
-                Color.clear
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            if model.isComparing {
-                Text("原图")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .glassEffect(.regular, in: .capsule)
-                    .padding(.bottom, 12)
-            } else if !model.recipe.isIdentity {
-                Text("按住画面对比原图")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.75))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(.black.opacity(0.35), in: .capsule)
-                    .padding(.bottom, 8)
-            }
-        }
-        .contentShape(.rect)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !model.isComparing, !model.recipe.isIdentity {
-                        model.isComparing = true
-                    }
-                }
-                .onEnded { _ in
-                    model.isComparing = false
-                }
-        )
-    }
-
-    // MARK: - Controls
-
-    private var controlsPanel: some View {
-        VStack(spacing: 12) {
-            if !model.histogram.isEmpty {
-                HistogramView(histogram: model.histogram)
-            }
-
-            presetRow
-
-            if model.showsPresetIntensity {
-                presetIntensityRow
-            }
-
-            Rectangle()
-                .fill(.white.opacity(0.12))
-                .frame(height: 1)
-
-            toolRow
-            sliderRow
-        }
-        .padding(14)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26))
-    }
-
-    private var presetIntensityRow: some View {
-        HStack(spacing: 10) {
-            Text("强度")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.72))
-                .frame(width: 28, alignment: .leading)
-
-            Slider(
-                value: Binding(
-                    get: { model.presetIntensity },
-                    set: { model.setPresetIntensity($0) }
-                ),
-                in: 0...1,
-                onEditingChanged: { editing in
-                    if editing {
-                        model.beginPresetIntensityEditing()
-                    } else {
-                        model.endPresetIntensityEditing()
-                    }
-                }
+        GeometryReader { proxy in
+            let container = CGSize(
+                width: max(proxy.size.width - 20, 1),
+                height: max(proxy.size.height, 1)
             )
-            .tint(.yellow)
-            .controlSize(.small)
-
-            Text("\(Int((model.presetIntensity * 100).rounded()))%")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.85))
-                .monospacedDigit()
-                .frame(width: 38, alignment: .trailing)
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private var presetRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                autoEnhanceChip
-
-                ForEach(EditPreset.allCases) { preset in
-                    presetChip(preset)
-                }
-
-                if !model.recipe.isIdentity {
-                    Button {
-                        withAnimation(.snappy) {
-                            model.resetAll()
-                        }
-                    } label: {
-                        Text("重置全部")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
-                            .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
-    private var autoEnhanceChip: some View {
-        Button {
-            withAnimation(.snappy(duration: 0.25)) {
-                model.autoEnhance()
-            }
-        } label: {
-            Label("自动", systemImage: "wand.and.stars")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.yellow)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .disabled(!model.canAutoEnhance)
-        .accessibilityLabel("自动增强")
-    }
-
-    private func presetChip(_ preset: EditPreset) -> some View {
-        let isSelected = model.activePreset == preset
-        return Button {
-            withAnimation(.snappy(duration: 0.25)) {
-                model.selectPreset(preset)
-            }
-        } label: {
-            Text(preset.title)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(isSelected ? Color.black : Color.white)
-                .padding(.horizontal, 12)
-                .frame(height: 30)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(), in: .capsule)
-    }
-
-    private var toolRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                portraitButton
-                cropButton
-                watermarkButton
-
-                ForEach(EditTool.allCases) { tool in
-                    toolButton(tool)
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
-    private var portraitButton: some View {
-        let isActive = model.recipe.hasPortrait
-        return Button {
-            showPortraitSheet = true
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: "person.crop.circle")
-                    .font(.system(size: 16, weight: .semibold))
-                Text("人像")
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(isActive ? Color.black : Color.white)
-            .frame(width: 56, height: 52)
-            .contentShape(.rect(cornerRadius: 16))
-        }
-        .buttonStyle(.plain)
-        .glassEffect(
-            isActive
-                ? .regular.tint(.yellow).interactive()
-                : .regular.interactive(),
-            in: .rect(cornerRadius: 16)
-        )
-        .accessibilityLabel("人像精修")
-    }
-
-    private var cropButton: some View {
-        let isActive = model.recipe.hasCropOrRotation
-        return Button {
-            showCropSheet = true
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: "crop.rotate")
-                    .font(.system(size: 16, weight: .semibold))
-                Text("裁剪")
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(isActive ? Color.black : Color.white)
-            .frame(width: 56, height: 52)
-            .contentShape(.rect(cornerRadius: 16))
-        }
-        .buttonStyle(.plain)
-        .glassEffect(
-            isActive
-                ? .regular.tint(.yellow).interactive()
-                : .regular.interactive(),
-            in: .rect(cornerRadius: 16)
-        )
-        .accessibilityLabel("裁剪与旋转")
-    }
-
-    private var watermarkButton: some View {
-        let isActive = model.recipe.watermark.isEnabled
-        return Button {
-            showWatermarkSheet = true
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: "text.below.photo")
-                    .font(.system(size: 16, weight: .semibold))
-                Text("水印边框")
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(isActive ? Color.black : Color.white)
-            .frame(width: 62, height: 52)
-            .contentShape(.rect(cornerRadius: 16))
-        }
-        .buttonStyle(.plain)
-        .glassEffect(
-            isActive
-                ? .regular.tint(.yellow).interactive()
-                : .regular.interactive(),
-            in: .rect(cornerRadius: 16)
-        )
-        .accessibilityLabel("添加水印边框")
-    }
-
-    private func toolButton(_ tool: EditTool) -> some View {
-        let isSelected = model.selectedTool == tool
-        return Button {
-            withAnimation(.snappy(duration: 0.25)) {
-                model.selectedTool = tool
-            }
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: tool.symbol)
-                    .font(.system(size: 16, weight: .semibold))
-                Text(tool.title)
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(isSelected ? Color.black : Color.white)
-            .frame(width: 56, height: 52)
-            .contentShape(.rect(cornerRadius: 16))
-        }
-        .buttonStyle(.plain)
-        .glassEffect(
-            isSelected
-                ? .regular.tint(.yellow).interactive()
-                : .regular.interactive(),
-            in: .rect(cornerRadius: 16)
-        )
-        .accessibilityLabel(tool.title)
-    }
-
-    private var sliderRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: model.selectedTool.symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.yellow)
-                .frame(width: 22)
-
-            Slider(
-                value: Binding(
-                    get: { model.recipe.value(for: model.selectedTool) },
-                    set: { model.setSelectedValue($0) }
-                ),
-                in: model.selectedTool.range,
-                onEditingChanged: { editing in
-                    if editing {
-                        model.beginSliderEdit()
-                    } else {
-                        model.endSliderEdit()
-                    }
-                }
+            let imageRect = aspectFitRect(
+                imageSize: displayImage?.size ?? CGSize(width: 1, height: 1),
+                inside: CGRect(origin: CGPoint(x: 10, y: 0), size: container)
             )
-            .tint(.yellow)
 
-            Text(model.selectedTool.displayValue(model.recipe.value(for: model.selectedTool)))
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.9))
-                .monospacedDigit()
-                .frame(width: 62, alignment: .trailing)
-
-            Button {
-                withAnimation(.snappy) {
-                    model.resetSelectedTool()
-                }
-            } label: {
-                Image(systemName: "arrow.uturn.backward")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("重置当前参数")
-        }
-    }
-}
-
-// MARK: - Luminance histogram
-
-struct HistogramView: View {
-    let histogram: [Double]
-
-    var body: some View {
-        Canvas { context, size in
-            guard histogram.count > 1 else { return }
-            var path = Path()
-            path.move(to: CGPoint(x: 0, y: size.height))
-            let step = size.width / CGFloat(histogram.count - 1)
-            for (index, value) in histogram.enumerated() {
-                let x = CGFloat(index) * step
-                let clamped = CGFloat(min(max(value, 0), 1))
-                let y = size.height * (1 - clamped)
-                path.addLine(to: CGPoint(x: x, y: y))
-            }
-            path.addLine(to: CGPoint(x: size.width, y: size.height))
-            path.closeSubpath()
-            context.fill(
-                path,
-                with: .linearGradient(
-                    Gradient(colors: [Color.white.opacity(0.8), Color.yellow.opacity(0.55)]),
-                    startPoint: .zero,
-                    endPoint: CGPoint(x: 0, y: size.height)
-                )
-            )
-        }
-        .frame(height: 46)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background(.black.opacity(0.28), in: .rect(cornerRadius: 10))
-        .accessibilityLabel("亮度直方图")
-    }
-}
-
-// MARK: - Crop & rotate sheet
-
-struct CropRotateSheet: View {
-    let model: PhotoEditorModel
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text("裁剪与旋转")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                Spacer()
-                Button("完成") { dismiss() }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.glassProminent)
-                    .tint(.yellow)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 18)
-
-            Group {
-                if let image = model.previewImage {
+            ZStack {
+                if let image = displayImage {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
-                        .clipShape(.rect(cornerRadius: 12))
+                        .frame(width: container.width, height: container.height)
+                        .clipShape(.rect(cornerRadius: 14))
+                        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
                 } else {
                     Color.clear
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 16)
 
-            VStack(spacing: 14) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(CropAspect.allCases) { aspect in
-                            aspectChip(aspect)
-                        }
-                    }
-                    .padding(.vertical, 2)
+                if model.activeMode == .crop, !model.isComparing {
+                    CropGridView()
+                        .frame(width: imageRect.width, height: imageRect.height)
+                        .position(x: imageRect.midX, y: imageRect.midY)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
 
-                HStack(spacing: 10) {
-                    actionButton(title: "旋转 90°", symbol: "rotate.right") {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            model.rotateClockwise()
-                        }
-                        Haptics.impact(.light)
-                    }
-                    actionButton(
-                        title: "水平翻转",
-                        symbol: "arrow.left.and.right",
-                        isActive: model.recipe.flipHorizontal
-                    ) {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            model.toggleFlipHorizontal()
-                        }
-                        Haptics.impact(.light)
-                    }
-                    actionButton(title: "还原", symbol: "arrow.counterclockwise") {
-                        withAnimation(.snappy(duration: 0.2)) {
-                            model.resetCropAndRotation()
-                        }
-                        Haptics.impact(.light)
-                    }
-                    .opacity(model.recipe.hasCropOrRotation ? 1 : 0.4)
-                    .disabled(!model.recipe.hasCropOrRotation)
+                if !model.recipe.overlays.isEmpty {
+                    OverlayCanvasLayer(
+                        model: model,
+                        imageRect: imageRect,
+                        canvasSize: proxy.size,
+                        isInteractive: model.activeMode == .text && !model.isComparing
+                    )
+                    .opacity(model.isComparing ? 0 : 1)
                 }
             }
-            .padding(14)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
-        .preferredColorScheme(.dark)
-        .tint(.yellow)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-    }
-
-    private func aspectChip(_ aspect: CropAspect) -> some View {
-        let isSelected = model.recipe.cropAspect == aspect
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                model.setCropAspect(aspect)
-            }
-            Haptics.selection()
-        } label: {
-            Text(aspect.title)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(isSelected ? Color.black : Color.white)
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(
-            isSelected
-                ? .regular.tint(.yellow).interactive()
-                : .regular.interactive(),
-            in: .capsule
-        )
-    }
-
-    private func actionButton(
-        title: String,
-        symbol: String,
-        isActive: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
+        .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                noticeBanner
+                statusToast
+                canvasHint
             }
-            .foregroundStyle(isActive ? Color.black : Color.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 60)
-            .contentShape(.rect(cornerRadius: 16))
+            .padding(.horizontal, 14)
+            .padding(.bottom, 4)
         }
-        .buttonStyle(.plain)
-        .glassEffect(
-            isActive
-                ? .regular.tint(.yellow).interactive()
-                : .regular.interactive(),
-            in: .rect(cornerRadius: 16)
-        )
+        .contentShape(.rect)
+        .modifier(CompareGestureModifier(enabled: model.activeMode != .text && !model.recipe.isIdentity, model: model))
+        .animation(.snappy(duration: 0.22), value: model.activeMode)
+        .animation(.snappy(duration: 0.22), value: model.isComparing)
+    }
+
+    @ViewBuilder
+    private var noticeBanner: some View {
+        if let error = model.errorMessage {
+            EditorNoticeBanner(
+                text: error,
+                symbol: "exclamationmark.triangle.fill",
+                tint: .orange,
+                actionTitle: "知道了"
+            ) {
+                model.errorMessage = nil
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let saved = model.savedMessage {
+            EditorNoticeBanner(
+                text: saved,
+                symbol: "checkmark.circle.fill",
+                tint: .green,
+                actionTitle: nil,
+                onAction: nil
+            )
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder
+    private var statusToast: some View {
+        if let status = model.statusMessage {
+            Text(status)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
+                .transition(.opacity)
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var canvasHint: some View {
+        if model.isComparing {
+            Text("原图")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .glassEffect(.regular, in: .capsule)
+        } else if model.activeMode == .crop {
+            Text("\(model.recipe.cropAspect.title)  ·  拉直 \(String(format: "%+.0f°", model.recipe.straighten))")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(.black.opacity(0.35), in: .capsule)
+                .allowsHitTesting(false)
+        } else if model.activeMode == .text, !model.recipe.overlays.isEmpty {
+            Text("点选图层后拖动画面调整位置")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.78))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(.black.opacity(0.35), in: .capsule)
+                .allowsHitTesting(false)
+        } else if !model.recipe.isIdentity, model.errorMessage == nil, model.savedMessage == nil {
+            Text("按住画面对比原图")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.72))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(.black.opacity(0.35), in: .capsule)
+                .allowsHitTesting(false)
+        }
+    }
+
+    // MARK: - Bottom studio
+
+    private var bottomStudio: some View {
+        VStack(spacing: 8) {
+            modeBar
+
+            Group {
+                switch model.activeMode {
+                case .adjust:
+                    AdjustPanel(model: model)
+                case .filter:
+                    FilterPanel(model: model)
+                case .portrait:
+                    PortraitPanel(model: model)
+                case .crop:
+                    CropPanel(model: model)
+                case .watermark:
+                    WatermarkPanel(model: model)
+                case .text:
+                    TextPanel(model: model, draftText: $draftText)
+                }
+            }
+            .padding(12)
+            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            .transition(.opacity)
+        }
+    }
+
+    private var modeBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(EditorMode.allCases) { mode in
+                    Button {
+                        switchMode(mode)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: mode.symbol)
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(mode.title)
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        }
+                        .foregroundStyle(model.activeMode == mode ? Color.black : Color.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(
+                        model.activeMode == mode
+                            ? .regular.tint(.yellow).interactive()
+                            : .regular.interactive(),
+                        in: .capsule
+                    )
+                    .accessibilityLabel(mode.accessibilityLabel)
+                    .accessibilityAddTraits(model.activeMode == mode ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 1)
+        }
+    }
+
+    // MARK: - Screenshot / UI-test environment
+
+    #if DEBUG
+    private func applyScreenshotEnvironmentIfNeeded() async {
+        let env = ProcessInfo.processInfo.environment
+        guard env["PHOTOAPPLE_SCREENSHOT_MODE"] == "1" else { return }
+
+        if let rawPreset = env["PHOTOAPPLE_AUTO_PRESET"],
+           let preset = EditPreset(rawValue: rawPreset) {
+            try? await Task.sleep(for: .milliseconds(500))
+            model.selectPreset(preset)
+            switchMode(.filter)
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_CROP"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.crop)
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_PORTRAIT"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.portrait)
+            let style = PortraitPresetKind(rawValue: env["PHOTOAPPLE_PORTRAIT_STYLE"] ?? "natural") ?? .natural
+            if model.supportsPortrait {
+                model.applyPortraitPreset(style)
+            }
+            if env["PHOTOAPPLE_PORTRAIT_MAKEUP"] == "1" {
+                model.selectedPortraitSection = .makeup
+                model.selectedPortraitTool = .lipTint
+            }
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_WATERMARK"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            let rawStyle = env["PHOTOAPPLE_WATERMARK_STYLE"] ?? ""
+            if let style = WatermarkFrameStyle(rawValue: rawStyle) {
+                var settings = model.recipe.watermark
+                settings.style = style
+                settings.subtitle = env["PHOTOAPPLE_WATERMARK_SUBTITLE"] ?? settings.subtitle
+                model.updateWatermark(settings)
+            } else if model.recipe.watermark.style == .none {
+                var settings = model.recipe.watermark
+                settings.style = .white
+                model.updateWatermark(settings)
+            }
+            switchMode(.watermark)
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_TEXT"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.text)
+            if let text = env["PHOTOAPPLE_OVERLAY_TEXT"], !text.isEmpty {
+                model.addOverlay(text: text, color: (OverlayColor(rawValue: env["PHOTOAPPLE_OVERLAY_COLOR"] ?? "") ?? .yellow))
+            } else {
+                model.addOverlay(text: "周末去看海", color: .white)
+            }
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_ADJUST"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.adjust)
+            if let rawTool = env["PHOTOAPPLE_ADJUST_TOOL"], let tool = EditTool(rawValue: rawTool) {
+                model.selectedTool = tool
+            }
+        }
+    }
+    #endif
+}
+
+// MARK: - Shared helpers
+
+/// 等比缩放并居中到指定区域。
+func aspectFitRect(imageSize: CGSize, inside bounds: CGRect) -> CGRect {
+    guard imageSize.width > 1, imageSize.height > 1 else { return bounds }
+    let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
+    let size = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+    return CGRect(
+        x: bounds.midX - size.width / 2,
+        y: bounds.midY - size.height / 2,
+        width: size.width,
+        height: size.height
+    )
+}
+
+/// 仅在允许时挂载“按住对比原图”手势，避免和文字层拖动冲突。
+private struct CompareGestureModifier: ViewModifier {
+    let enabled: Bool
+    let model: PhotoEditorModel
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        if !model.isComparing, !model.recipe.isIdentity {
+                            model.isComparing = true
+                        }
+                    }
+                    .onEnded { _ in
+                        model.isComparing = false
+                    }
+            )
+        } else {
+            content
+        }
+    }
+}
+
+/// 内联提示条（错误 / 保存成功），取代系统 alert 弹窗。
+struct EditorNoticeBanner: View {
+    let text: String
+    let symbol: String
+    let tint: Color
+    let actionTitle: String?
+    let onAction: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.leading)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if let actionTitle, let onAction {
+                Button(actionTitle, action: onAction)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.yellow)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+}
+
+/// 裁剪模式下的三分构图网格。
+struct CropGridView: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Path { path in
+                let w = proxy.size.width
+                let h = proxy.size.height
+                for index in 1...2 {
+                    let x = w * CGFloat(index) / 3
+                    path.move(to: CGPoint(x: x, y: 0))
+                    path.addLine(to: CGPoint(x: x, y: h))
+                    let y = h * CGFloat(index) / 3
+                    path.move(to: CGPoint(x: 0, y: y))
+                    path.addLine(to: CGPoint(x: w, y: y))
+                }
+            }
+            .stroke(.white.opacity(0.55), lineWidth: 0.7)
+        }
     }
 }

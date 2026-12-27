@@ -10,13 +10,14 @@ nonisolated struct LivePhotoPayload: @unchecked Sendable {
 }
 
 /// 图库点击后的全屏预览：照片支持双指/双击缩放，实况照片支持长按或按钮播放，视频使用 AVKit 预览。
+/// 信息、删除确认、错误提示都在同一页面内联展示，不使用 sheet / confirmationDialog / alert。
 struct AssetPreviewView: View {
     let asset: PHAsset
 
     @Environment(\.dismiss) private var dismiss
     @State private var isFavorite: Bool
     @State private var showEditor = false
-    @State private var showInfo = false
+    @State private var showInfo: Bool
     @State private var showDeleteConfirm = false
     @State private var chromeVisible = true
     @State private var livePlayToken = 0
@@ -30,9 +31,10 @@ struct AssetPreviewView: View {
         return formatter
     }()
 
-    init(asset: PHAsset) {
+    init(asset: PHAsset, showsInfoInitially: Bool = false) {
         self.asset = asset
         _isFavorite = State(initialValue: asset.isFavorite)
+        _showInfo = State(initialValue: showsInfoInitially)
     }
 
     private var isVideo: Bool { asset.mediaType == .video }
@@ -50,26 +52,25 @@ struct AssetPreviewView: View {
                 chromeLayer
                     .transition(.opacity)
             }
+
+            if showInfo {
+                infoOverlay
+            }
+
+            if showDeleteConfirm {
+                deleteConfirmOverlay
+            }
+
+            if let errorMessage {
+                errorOverlay(errorMessage)
+            }
         }
         .preferredColorScheme(.dark)
+        .animation(.snappy(duration: 0.25), value: showInfo)
+        .animation(.snappy(duration: 0.25), value: showDeleteConfirm)
+        .animation(.snappy(duration: 0.22), value: errorMessage)
         .fullScreenCover(isPresented: $showEditor) {
             PhotoEditorView(asset: asset)
-        }
-        .sheet(isPresented: $showInfo) {
-            AssetInfoView(asset: asset)
-        }
-        .confirmationDialog("删除", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button("删除\(isVideo ? "视频" : "照片")", role: .destructive) {
-                deleteAsset()
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("将从系统相册中永久删除，无法撤销。")
-        }
-        .alert("提示", isPresented: errorBinding) {
-            Button("好", role: .cancel) { errorMessage = nil }
-        } message: {
-            Text(errorMessage ?? "")
         }
         .task(id: asset.localIdentifier) {
             refreshFavorite()
@@ -104,7 +105,7 @@ struct AssetPreviewView: View {
         VStack(spacing: 0) {
             topBar
             Spacer(minLength: 0)
-            if !isVideo {
+            if !showInfo, !showDeleteConfirm {
                 bottomBar
                     .padding(.bottom, 14)
             }
@@ -112,24 +113,24 @@ struct AssetPreviewView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             circleButton(systemName: "xmark", accessibilityLabel: "关闭") {
                 dismiss()
             }
             .accessibilityIdentifier("preview-close")
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             Text(headerSubtitle)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white.opacity(0.92))
                 .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .padding(.horizontal, 12)
+                .minimumScaleFactor(0.68)
+                .padding(.horizontal, 10)
                 .frame(height: 34)
                 .glassEffect(.regular, in: .capsule)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             Button {
                 Task { await toggleFavorite() }
@@ -144,63 +145,93 @@ struct AssetPreviewView: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
 
-            Menu {
-                Button {
+            circleButton(systemName: "info.circle", accessibilityLabel: "查看信息") {
+                withAnimation(.snappy(duration: 0.25)) {
+                    showDeleteConfirm = false
                     showInfo = true
-                } label: {
-                    Label("查看信息", systemImage: "info.circle")
+                    chromeVisible = true
                 }
-                Button(role: .destructive) {
-                    showDeleteConfirm = true
-                } label: {
-                    Label("删除", systemImage: "trash")
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .contentShape(Circle())
             }
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("更多操作")
+            .accessibilityIdentifier("preview-info")
+
+            circleButton(systemName: "trash", accessibilityLabel: "删除") {
+                withAnimation(.snappy(duration: 0.25)) {
+                    showInfo = false
+                    showDeleteConfirm = true
+                    chromeVisible = true
+                }
+            }
+            .accessibilityIdentifier("preview-delete")
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.top, 8)
     }
 
+    @ViewBuilder
     private var bottomBar: some View {
-        HStack(spacing: 12) {
-            if isLivePhoto {
+        if isVideo {
+            HStack(spacing: 12) {
                 Button {
-                    Haptics.selection()
-                    livePlayToken += 1
+                    openInfo()
                 } label: {
-                    Label("播放实况", systemImage: "livephoto")
+                    Label("查看信息", systemImage: "info.circle")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
-                        .frame(height: 48)
+                        .frame(height: 46)
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .capsule)
-                .accessibilityLabel("播放实况照片")
-            }
 
-            Button {
-                showEditor = true
-            } label: {
-                Label("编辑", systemImage: "slider.horizontal.3")
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 24)
-                    .frame(height: 48)
-                    .contentShape(.capsule)
+                Button {
+                    requestDelete()
+                } label: {
+                    Label("删除", systemImage: "trash")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.red)
+                        .padding(.horizontal, 16)
+                        .frame(height: 46)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
-            .accessibilityLabel(isLivePhoto ? "编辑实况照片" : "编辑照片")
+        } else {
+            HStack(spacing: 12) {
+                if isLivePhoto {
+                    Button {
+                        Haptics.selection()
+                        livePlayToken += 1
+                    } label: {
+                        Label("播放实况", systemImage: "livephoto")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 48)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .accessibilityLabel("播放实况照片")
+                }
+
+                Button {
+                    showInfo = false
+                    showDeleteConfirm = false
+                    showEditor = true
+                } label: {
+                    Label("编辑", systemImage: "slider.horizontal.3")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 24)
+                        .frame(height: 48)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
+                .accessibilityLabel(isLivePhoto ? "编辑实况照片" : "编辑照片")
+            }
         }
     }
 
@@ -229,15 +260,115 @@ struct AssetPreviewView: View {
         return isVideo ? "视频" : "照片"
     }
 
+    // MARK: - Inline overlays
+
+    private var infoOverlay: some View {
+        VStack {
+            Spacer(minLength: 0)
+            AssetInfoView(asset: asset) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    showInfo = false
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .zIndex(3)
+    }
+
+    private var deleteConfirmOverlay: some View {
+        VStack {
+            Spacer(minLength: 0)
+            VStack(spacing: 10) {
+                Image(systemName: "trash.circle.fill")
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(.red)
+                Text("删除这\(isVideo ? "段视频" : (isLivePhoto ? "张实况照片" : "张照片"))？")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Text("将从系统相册中永久删除，无法撤销。")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.68))
+                    .multilineTextAlignment(.center)
+
+                HStack(spacing: 10) {
+                    Button {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            showDeleteConfirm = false
+                        }
+                    } label: {
+                        Text("取消")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .accessibilityLabel("取消删除")
+
+                    Button {
+                        deleteAsset()
+                    } label: {
+                        Text("删除\(isVideo ? "视频" : "照片")")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
+                    .disabled(isDeleting)
+                    .accessibilityLabel("确认删除")
+                }
+                .padding(.top, 2)
+            }
+            .padding(16)
+            .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            .padding(.horizontal, 16)
+            .padding(.bottom, 18)
+        }
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .zIndex(4)
+    }
+
+    private func errorOverlay(_ message: String) -> some View {
+        VStack {
+            EditorNoticeBanner(
+                text: message,
+                symbol: "exclamationmark.triangle.fill",
+                tint: .orange,
+                actionTitle: "知道了"
+            ) {
+                errorMessage = nil
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 62)
+            Spacer(minLength: 0)
+        }
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .zIndex(5)
+    }
+
     // MARK: - Actions
 
-    private var errorBinding: Binding<Bool> {
-        Binding(
-            get: { errorMessage != nil },
-            set: { newValue in
-                if !newValue { errorMessage = nil }
-            }
-        )
+    private func openInfo() {
+        withAnimation(.snappy(duration: 0.25)) {
+            showDeleteConfirm = false
+            showInfo = true
+            chromeVisible = true
+        }
+    }
+
+    private func requestDelete() {
+        withAnimation(.snappy(duration: 0.25)) {
+            showInfo = false
+            showDeleteConfirm = true
+            chromeVisible = true
+        }
     }
 
     private func refreshFavorite() {
@@ -269,6 +400,7 @@ struct AssetPreviewView: View {
                 try await PhotoLibraryWriter.delete(assetBox: box)
                 dismiss()
             } catch {
+                showDeleteConfirm = false
                 errorMessage = "删除失败：\(error.localizedDescription)"
             }
         }

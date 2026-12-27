@@ -16,12 +16,14 @@ enum CollageComposer {
         template: CollageTemplate,
         images: [UIImage],
         targetWidth: CGFloat = 1200,
-        date: Date = Date()
+        date: Date = Date(),
+        style: CollageStyle = CollageStyle()
     ) -> UIImage? {
         guard !images.isEmpty else { return nil }
+        let style = style.clamped()
         let width = max(480, targetWidth)
         let canvasSize = CGSize(width: width, height: (width / template.canvasAspect).rounded())
-        let slots = template.slots(count: images.count).map { normalized in
+        let slots = template.slots(count: images.count, gapScale: CGFloat(style.gapScale)).map { normalized in
             CGRect(
                 x: normalized.minX * canvasSize.width,
                 y: normalized.minY * canvasSize.height,
@@ -39,7 +41,7 @@ enum CollageComposer {
         return renderer.image { context in
             let cg = context.cgContext
             let side = min(canvasSize.width, canvasSize.height)
-            template.backgroundColor.setFill()
+            style.backgroundColor(for: template).setFill()
             cg.fill(CGRect(origin: .zero, size: canvasSize))
 
             switch template {
@@ -55,9 +57,24 @@ enum CollageComposer {
                 let image = images[index].normalizedUp()
                 switch template {
                 case .polaroid:
-                    drawPolaroidCard(image: image, slot: slot, index: index, side: side, template: template, cg: cg)
+                    drawPolaroidCard(
+                        image: image,
+                        slot: slot,
+                        index: index,
+                        side: side,
+                        template: template,
+                        cornerScale: CGFloat(style.cornerScale),
+                        cg: cg
+                    )
                 default:
-                    drawPhoto(image, in: slot, template: template, side: side, cg: cg)
+                    drawPhoto(
+                        image,
+                        in: slot,
+                        template: template,
+                        side: side,
+                        cornerScale: CGFloat(style.cornerScale),
+                        cg: cg
+                    )
                 }
             }
         }
@@ -65,9 +82,16 @@ enum CollageComposer {
 
     // MARK: - Photos
 
-    private static func drawPhoto(_ image: UIImage, in rect: CGRect, template: CollageTemplate, side: CGFloat, cg: CGContext) {
+    private static func drawPhoto(
+        _ image: UIImage,
+        in rect: CGRect,
+        template: CollageTemplate,
+        side: CGFloat,
+        cornerScale: CGFloat,
+        cg: CGContext
+    ) {
         let slot = rect.insetBy(dx: 1, dy: 1)
-        let radius = side * template.cornerRadius
+        let radius = min(side * template.cornerRadius * max(0, cornerScale), min(slot.width, slot.height) * 0.5)
         let path = UIBezierPath(roundedRect: slot, cornerRadius: radius)
         cg.saveGState()
         path.addClip()
@@ -106,6 +130,7 @@ enum CollageComposer {
         index: Int,
         side: CGFloat,
         template: CollageTemplate,
+        cornerScale: CGFloat,
         cg: CGContext
     ) {
         let center = CGPoint(x: slot.midX, y: slot.midY)
@@ -124,7 +149,7 @@ enum CollageComposer {
         cg.translateBy(x: center.x, y: center.y)
         cg.rotate(by: tilt)
 
-        let cardRadius = slot.width * 0.022
+        let cardRadius = min(slot.width * 0.022 * max(0, cornerScale), min(slot.width, slot.height) * 0.5)
         let cardPath = UIBezierPath(roundedRect: localCard, cornerRadius: cardRadius)
         cg.saveGState()
         cg.setShadow(
@@ -136,7 +161,7 @@ enum CollageComposer {
         cardPath.fill()
         cg.restoreGState()
 
-        let photoRadius = slot.width * 0.008
+        let photoRadius = min(slot.width * 0.008 * max(0, cornerScale), min(photoRect.width, photoRect.height) * 0.5)
         let photoPath = UIBezierPath(roundedRect: photoRect, cornerRadius: photoRadius)
         cg.saveGState()
         photoPath.addClip()

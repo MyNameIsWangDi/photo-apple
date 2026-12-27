@@ -4,7 +4,38 @@
 import CoreGraphics
 import Foundation
 
-/// 人像基础精修参数：磨皮、美白、祛痘、肤色、五官微调与面部立体光影。
+/// 口红色号。
+nonisolated enum LipColor: String, CaseIterable, Identifiable, Codable, Sendable {
+    case rose
+    case coral
+    case red
+    case berry
+    case nude
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .rose: return "豆沙"
+        case .coral: return "珊瑚"
+        case .red: return "正红"
+        case .berry: return "莓果"
+        case .nude: return "裸色"
+        }
+    }
+
+    var ciColor: CIColor {
+        switch self {
+        case .rose: return CIColor(red: 0.74, green: 0.27, blue: 0.32, alpha: 1)
+        case .coral: return CIColor(red: 0.92, green: 0.40, blue: 0.32, alpha: 1)
+        case .red: return CIColor(red: 0.80, green: 0.12, blue: 0.16, alpha: 1)
+        case .berry: return CIColor(red: 0.56, green: 0.13, blue: 0.36, alpha: 1)
+        case .nude: return CIColor(red: 0.78, green: 0.48, blue: 0.42, alpha: 1)
+        }
+    }
+}
+
+/// 人像基础精修参数：磨皮、美白、祛痘、肤色、五官微调、美妆与面部立体光影。
 nonisolated struct PortraitSettings: Codable, Equatable, Sendable {
     /// 磨皮 0...1
     var smooth: Double = 0
@@ -20,6 +51,14 @@ nonisolated struct PortraitSettings: Codable, Equatable, Sendable {
     var eyeSize: Double = 0
     /// 鼻翼 0...1
     var noseSlim: Double = 0
+    /// 下颌线 0...1
+    var jawline: Double = 0
+    /// 口红强度 0...1
+    var lipTint: Double = 0
+    /// 口红色号
+    var lipColor: LipColor = .rose
+    /// 腮红 0...1
+    var blush: Double = 0
     /// 面部立体光影 0...1
     var contour: Double = 0
 
@@ -31,6 +70,9 @@ nonisolated struct PortraitSettings: Codable, Equatable, Sendable {
             && faceSlim == 0
             && eyeSize == 0
             && noseSlim == 0
+            && jawline == 0
+            && lipTint == 0
+            && blush == 0
             && contour == 0
     }
 
@@ -43,7 +85,40 @@ nonisolated struct PortraitSettings: Codable, Equatable, Sendable {
         faceSlim: 0.14,
         eyeSize: 0.16,
         noseSlim: 0.08,
+        jawline: 0.12,
+        blush: 0.08,
         contour: 0.20
+    )
+
+    /// 精致妆容：更明显的轮廓与气色，适合单人写真。
+    static let refinedBeauty = PortraitSettings(
+        smooth: 0.46,
+        whiten: 0.34,
+        blemish: 0.42,
+        skinTone: 0.08,
+        faceSlim: 0.24,
+        eyeSize: 0.26,
+        noseSlim: 0.14,
+        jawline: 0.22,
+        lipTint: 0.24,
+        lipColor: .rose,
+        blush: 0.16,
+        contour: 0.30
+    )
+
+    /// 清透氧气感：提亮肤色、保留肌理，适合日常与逆光。
+    static let clearBeauty = PortraitSettings(
+        smooth: 0.28,
+        whiten: 0.40,
+        blemish: 0.26,
+        skinTone: -0.04,
+        faceSlim: 0.10,
+        eyeSize: 0.14,
+        noseSlim: 0.06,
+        jawline: 0.08,
+        lipTint: 0.0,
+        blush: 0.04,
+        contour: 0.14
     )
 
     func clamped() -> PortraitSettings {
@@ -55,8 +130,53 @@ nonisolated struct PortraitSettings: Codable, Equatable, Sendable {
             faceSlim: min(max(faceSlim, 0), 1),
             eyeSize: min(max(eyeSize, 0), 1),
             noseSlim: min(max(noseSlim, 0), 1),
+            jawline: min(max(jawline, 0), 1),
+            lipTint: min(max(lipTint, 0), 1),
+            lipColor: lipColor,
+            blush: min(max(blush, 0), 1),
             contour: min(max(contour, 0), 1)
         )
+    }
+}
+
+/// 一键美颜的三种预设强度。
+nonisolated enum PortraitPresetKind: String, CaseIterable, Identifiable, Sendable {
+    case natural
+    case refined
+    case clear
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .natural: return "自然"
+        case .refined: return "精致"
+        case .clear: return "清透"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .natural: return "保留肌理"
+        case .refined: return "立体妆容"
+        case .clear: return "提亮气色"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .natural: return "leaf.fill"
+        case .refined: return "sparkles"
+        case .clear: return "sun.max.fill"
+        }
+    }
+
+    var settings: PortraitSettings {
+        switch self {
+        case .natural: return .oneTapBeauty
+        case .refined: return .refinedBeauty
+        case .clear: return .clearBeauty
+        }
     }
 }
 
@@ -67,25 +187,60 @@ nonisolated struct FaceGeometry: Equatable, Sendable {
     let rightEye: CGPoint?
     let nose: CGPoint?
     let chin: CGPoint?
+    /// 外唇轮廓点（归一化 0...1，原点左下），用于口红上色。
+    let outerLips: [CGPoint]
+
+    init(
+        boundingBox: CGRect,
+        leftEye: CGPoint?,
+        rightEye: CGPoint?,
+        nose: CGPoint?,
+        chin: CGPoint?,
+        outerLips: [CGPoint] = []
+    ) {
+        self.boundingBox = boundingBox
+        self.leftEye = leftEye
+        self.rightEye = rightEye
+        self.nose = nose
+        self.chin = chin
+        self.outerLips = outerLips
+    }
 }
 
 /// 人脸关键点检测。
 nonisolated enum FaceDetector {
+    /// 最多处理的人脸数量，兼顾合照与预览性能。
+    static let maxFaceCount = 4
+
     static func detect(in cgImage: CGImage) -> FaceGeometry? {
+        detectAll(in: cgImage).first
+    }
+
+    /// 检测画面中所有人脸（按面积从大到小），供合照美颜逐一处理。
+    static func detectAll(in cgImage: CGImage) -> [FaceGeometry] {
         let request = VNDetectFaceLandmarksRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, orientation: .up, options: [:])
         do {
             try handler.perform([request])
         } catch {
-            return nil
+            return []
         }
-        guard let results = request.results, !results.isEmpty else { return nil }
-        let largest = results.max { lhs, rhs in
-            lhs.boundingBox.width * lhs.boundingBox.height < rhs.boundingBox.width * rhs.boundingBox.height
+        guard let results = request.results, !results.isEmpty else { return [] }
+        let sorted = results.sorted { lhs, rhs in
+            lhs.boundingBox.width * lhs.boundingBox.height > rhs.boundingBox.width * rhs.boundingBox.height
         }
-        guard let face = largest else { return nil }
+        return sorted.prefix(maxFaceCount).compactMap { geometry(from: $0) }
+    }
+
+    private static func geometry(from face: VNFaceObservation) -> FaceGeometry? {
         let box = face.boundingBox
         guard box.width > 0.02, box.height > 0.02 else { return nil }
+
+        func map(_ point: CGPoint) -> CGPoint {
+            let nx = box.minX + point.x * box.width
+            let ny = box.minY + point.y * box.height
+            return CGPoint(x: min(max(nx, 0), 1), y: min(max(ny, 0), 1))
+        }
 
         func center(of region: VNFaceLandmarkRegion2D?) -> CGPoint? {
             guard let region, region.pointCount > 0 else { return nil }
@@ -98,9 +253,7 @@ nonisolated enum FaceDetector {
                 sumY += CGFloat(point.y)
             }
             let n = CGFloat(points.count)
-            let nx = box.minX + (sumX / n) * box.width
-            let ny = box.minY + (sumY / n) * box.height
-            return CGPoint(x: min(max(nx, 0), 1), y: min(max(ny, 0), 1))
+            return map(CGPoint(x: sumX / n, y: sumY / n))
         }
 
         let landmarks = face.landmarks
@@ -109,12 +262,14 @@ nonisolated enum FaceDetector {
         let nose = center(of: landmarks?.nose)
             ?? CGPoint(x: box.midX, y: box.minY + box.height * 0.46)
         let chin = CGPoint(x: box.midX, y: box.minY)
+        let lips = (landmarks?.outerLips?.normalizedPoints ?? []).map { map(CGPoint(x: CGFloat($0.x), y: CGFloat($0.y))) }
         return FaceGeometry(
             boundingBox: box,
             leftEye: leftEye,
             rightEye: rightEye,
             nose: nose,
-            chin: chin
+            chin: chin,
+            outerLips: lips
         )
     }
 }
@@ -146,10 +301,28 @@ nonisolated enum PortraitProcessor {
     }()
 
     static func apply(_ portrait: PortraitSettings, to input: CIImage, face: FaceGeometry?) -> CIImage {
-        guard !portrait.isIdentity, let face else { return input }
+        apply(portrait, to: input, faces: face.map { [$0] } ?? [])
+    }
+
+    /// 支持多张人脸（合照）的人像精修：逐脸应用几何、肤质与美妆，避免互相覆盖。
+    static func apply(_ portrait: PortraitSettings, to input: CIImage, faces: [FaceGeometry]) -> CIImage {
+        guard !portrait.isIdentity, !faces.isEmpty else { return input }
         let extent = input.extent
         guard extent.width > 1, extent.height > 1 else { return input }
 
+        var image = input
+        for face in faces {
+            image = applySingle(portrait, to: image, face: face, extent: extent)
+        }
+        return image.cropped(to: extent)
+    }
+
+    private static func applySingle(
+        _ portrait: PortraitSettings,
+        to input: CIImage,
+        face: FaceGeometry,
+        extent: CGRect
+    ) -> CIImage {
         var image = applyGeometry(portrait, to: input, face: face, extent: extent)
         guard let faceMask = makeFaceMask(face: face, extent: extent) else {
             return image.cropped(to: extent)
@@ -161,6 +334,8 @@ nonisolated enum PortraitProcessor {
         image = applySmoothing(portrait, to: image, mask: skinMask, faceWidth: faceWidth, extent: extent)
         image = applyWhitening(portrait, to: image, mask: skinMask, extent: extent)
         image = applySkinTone(portrait, to: image, mask: skinMask, extent: extent)
+        image = applyBlush(portrait, to: image, faceMask: faceMask, faceRect: faceRect, extent: extent)
+        image = applyLipTint(portrait, to: image, face: face, extent: extent)
         image = applyContour(portrait, to: image, faceMask: faceMask, faceRect: faceRect, extent: extent)
         return image.cropped(to: extent)
     }
@@ -226,6 +401,21 @@ nonisolated enum PortraitProcessor {
                 scale: CGFloat(portrait.noseSlim) * 0.18,
                 extent: extent
             )
+        }
+
+        if portrait.jawline > 0.001 {
+            let amount = CGFloat(portrait.jawline)
+            let leftJaw = CGPoint(
+                x: faceRect.minX + faceRect.width * 0.25,
+                y: faceRect.minY + faceRect.height * 0.12
+            )
+            let rightJaw = CGPoint(
+                x: faceRect.maxX - faceRect.width * 0.25,
+                y: faceRect.minY + faceRect.height * 0.12
+            )
+            let radius = faceWidth * 0.20
+            image = pinch(image, center: leftJaw, radius: radius, scale: amount * 0.16, extent: extent)
+            image = pinch(image, center: rightJaw, radius: radius, scale: amount * 0.16, extent: extent)
         }
         return image
     }
@@ -307,6 +497,93 @@ nonisolated enum PortraitProcessor {
         guard let toned = filter.outputImage?.cropped(to: extent) else { return input }
         let weighted = scaledMask(mask, intensity: min(1, abs(portrait.skinTone) * 0.85), extent: extent)
         return blend(toned, over: input, mask: weighted, extent: extent)
+    }
+
+    // MARK: - Makeup
+
+    private static func applyBlush(
+        _ portrait: PortraitSettings,
+        to input: CIImage,
+        faceMask: CIImage,
+        faceRect: CGRect,
+        extent: CGRect
+    ) -> CIImage {
+        guard portrait.blush > 0.001 else { return input }
+        let strength = CGFloat(min(max(portrait.blush, 0), 1))
+        var image = input
+        for centerX in [faceRect.minX + faceRect.width * 0.28, faceRect.maxX - faceRect.width * 0.28] {
+            let gradient = CIFilter.radialGradient()
+            gradient.center = CGPoint(x: centerX, y: faceRect.minY + faceRect.height * 0.40)
+            gradient.radius0 = 0
+            gradient.radius1 = Float(max(2, faceRect.width * 0.26))
+            gradient.color0 = CIColor(red: 1.0, green: 0.34, blue: 0.42, alpha: 0.32 * strength)
+            gradient.color1 = CIColor(red: 1.0, green: 0.34, blue: 0.42, alpha: 0)
+            guard let blushLayer = gradient.outputImage?.cropped(to: extent) else { continue }
+            let composite = CIFilter.sourceOverCompositing()
+            composite.inputImage = blushLayer
+            composite.backgroundImage = image
+            guard let composited = composite.outputImage?.cropped(to: extent) else { continue }
+            let weightedFace = scaledMask(faceMask, intensity: min(1, Double(strength) * 1.4), extent: extent)
+            image = blend(composited, over: image, mask: weightedFace, extent: extent)
+        }
+        return image
+    }
+
+    private static func applyLipTint(
+        _ portrait: PortraitSettings,
+        to input: CIImage,
+        face: FaceGeometry,
+        extent: CGRect
+    ) -> CIImage {
+        guard portrait.lipTint > 0.001, let lipsMask = makeLipsMask(face: face, extent: extent) else {
+            return input
+        }
+        let overlay = CIImage(color: portrait.lipColor.ciColor).cropped(to: extent)
+        let weighted = scaledMask(lipsMask, intensity: min(1, portrait.lipTint * 0.58), extent: extent)
+        return blend(overlay, over: input, mask: weighted, extent: extent)
+    }
+
+    private static func makeLipsMask(face: FaceGeometry, extent: CGRect) -> CIImage? {
+        let points = face.outerLips
+        guard points.count >= 3 else { return nil }
+        let width = Int(extent.width.rounded())
+        let height = Int(extent.height.rounded())
+        guard width > 0, height > 0 else { return nil }
+        let colorSpace = CGColorSpaceCreateDeviceGray()
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else { return nil }
+
+        context.setFillColor(gray: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+        context.translateBy(x: -extent.minX, y: -extent.minY)
+        context.setFillColor(gray: 1, alpha: 1)
+        let path = CGMutablePath()
+        for (index, point) in points.enumerated() {
+            let pixel = pixelPoint(point, extent: extent)
+            if index == 0 {
+                path.move(to: pixel)
+            } else {
+                path.addLine(to: pixel)
+            }
+        }
+        path.closeSubpath()
+        context.addPath(path)
+        context.fillPath()
+
+        guard let maskImage = context.makeImage() else { return nil }
+        let rawMask = CIImage(cgImage: maskImage)
+        let faceWidth = max(1, pixelRect(face.boundingBox, extent: extent).width)
+        let blur = CIFilter.gaussianBlur()
+        blur.inputImage = rawMask
+        blur.radius = Float(max(1, faceWidth * 0.006))
+        return blur.outputImage?.cropped(to: extent) ?? rawMask.cropped(to: extent)
     }
 
     private static func applyContour(

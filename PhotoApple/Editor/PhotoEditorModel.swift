@@ -4,14 +4,197 @@ import Foundation
 import Observation
 import UIKit
 
+/// 编辑器底部工作台的一级模式。
+nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
+    case adjust
+    case filter
+    case portrait
+    case crop
+    case watermark
+    case text
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .adjust: return "调整"
+        case .filter: return "滤镜"
+        case .portrait: return "人像"
+        case .crop: return "裁剪"
+        case .watermark: return "水印"
+        case .text: return "文字"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .adjust: return "slider.horizontal.3"
+        case .filter: return "camera.filters"
+        case .portrait: return "face.smiling"
+        case .crop: return "crop.rotate"
+        case .watermark: return "rectangle.inset.filled"
+        case .text: return "textformat"
+        }
+    }
+
+    /// 无障碍标签，兼容既有 UI 测试与朗读习惯。
+    var accessibilityLabel: String {
+        switch self {
+        case .adjust: return "调整"
+        case .filter: return "滤镜"
+        case .portrait: return "人像精修"
+        case .crop: return "裁剪与旋转"
+        case .watermark: return "添加水印边框"
+        case .text: return "文字与贴纸"
+        }
+    }
+}
+
+/// 人像面板的分组。
+nonisolated enum PortraitSection: String, CaseIterable, Identifiable, Sendable {
+    case oneTap
+    case skin
+    case feature
+    case makeup
+    case contour
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .oneTap: return "一键"
+        case .skin: return "肤质"
+        case .feature: return "五官"
+        case .makeup: return "美妆"
+        case .contour: return "光影"
+        }
+    }
+}
+
+/// 人像面板里的单个参数，同一时间只展示一个滑杆，避免长列表堆叠。
+nonisolated enum PortraitTool: String, CaseIterable, Identifiable, Sendable {
+    case smooth
+    case whiten
+    case blemish
+    case skinTone
+    case faceSlim
+    case eyeSize
+    case noseSlim
+    case jawline
+    case lipTint
+    case blush
+    case contour
+
+    var id: String { rawValue }
+
+    var section: PortraitSection {
+        switch self {
+        case .smooth, .whiten, .blemish, .skinTone: return .skin
+        case .faceSlim, .eyeSize, .noseSlim, .jawline: return .feature
+        case .lipTint, .blush: return .makeup
+        case .contour: return .contour
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .smooth: return "磨皮"
+        case .whiten: return "美白"
+        case .blemish: return "祛痘"
+        case .skinTone: return "肤色"
+        case .faceSlim: return "瘦脸"
+        case .eyeSize: return "大眼"
+        case .noseSlim: return "鼻翼"
+        case .jawline: return "下颌线"
+        case .lipTint: return "口红"
+        case .blush: return "腮红"
+        case .contour: return "立体"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .smooth: return "drop.fill"
+        case .whiten: return "sun.max.fill"
+        case .blemish: return "bandage.fill"
+        case .skinTone: return "paintpalette.fill"
+        case .faceSlim: return "face.smiling.inverse"
+        case .eyeSize: return "eye.fill"
+        case .noseSlim: return "nose.fill"
+        case .jawline: return "angle"
+        case .lipTint: return "mouth.fill"
+        case .blush: return "heart.circle.fill"
+        case .contour: return "circle.lefthalf.filled"
+        }
+    }
+
+    var range: ClosedRange<Double> {
+        switch self {
+        case .skinTone: return -1.0...1.0
+        default: return 0.0...1.0
+        }
+    }
+
+    var neutralValue: Double {
+        switch self {
+        case .skinTone: return 0
+        default: return 0
+        }
+    }
+
+    func value(in settings: PortraitSettings) -> Double {
+        switch self {
+        case .smooth: return settings.smooth
+        case .whiten: return settings.whiten
+        case .blemish: return settings.blemish
+        case .skinTone: return settings.skinTone
+        case .faceSlim: return settings.faceSlim
+        case .eyeSize: return settings.eyeSize
+        case .noseSlim: return settings.noseSlim
+        case .jawline: return settings.jawline
+        case .lipTint: return settings.lipTint
+        case .blush: return settings.blush
+        case .contour: return settings.contour
+        }
+    }
+
+    func set(_ value: Double, in settings: inout PortraitSettings) {
+        switch self {
+        case .smooth: settings.smooth = value
+        case .whiten: settings.whiten = value
+        case .blemish: settings.blemish = value
+        case .skinTone: settings.skinTone = value
+        case .faceSlim: settings.faceSlim = value
+        case .eyeSize: settings.eyeSize = value
+        case .noseSlim: settings.noseSlim = value
+        case .jawline: settings.jawline = value
+        case .lipTint: settings.lipTint = value
+        case .blush: settings.blush = value
+        case .contour: settings.contour = value
+        }
+    }
+
+    func displayValue(_ value: Double) -> String {
+        if self == .skinTone {
+            return String(format: "%+.0f", value * 100)
+        }
+        return "\(Int((value * 100).rounded()))"
+    }
+}
+
 @Observable
 final class PhotoEditorModel {
     let asset: PHAsset
 
     var recipe = EditRecipe()
+    var activeMode: EditorMode = .adjust
     var selectedTool: EditTool = .exposure
     var activePreset: EditPreset? = .original
     var presetIntensity: Double = 1.0
+    var selectedPortraitSection: PortraitSection = .oneTap
+    var selectedPortraitTool: PortraitTool = .smooth
+    var selectedOverlayID: UUID?
+    var filterThumbnails: [EditPreset: UIImage] = [:]
 
     var originalImage: UIImage?
     var previewImage: UIImage?
@@ -23,11 +206,21 @@ final class PhotoEditorModel {
     var isFavorite: Bool
     var isComparing = false
     var analysis: ImageAnalysis?
-    var faceGeometry: FaceGeometry?
+    var faceGeometries: [FaceGeometry] = []
+
+    var faceGeometry: FaceGeometry? { faceGeometries.first }
+    var faceCount: Int { faceGeometries.count }
+    var selectedOverlay: TextOverlay? {
+        guard let selectedOverlayID else { return nil }
+        return recipe.overlays.first(where: { $0.id == selectedOverlayID })
+    }
+    var selectedPortraitValue: Double {
+        selectedPortraitTool.value(in: recipe.portrait)
+    }
 
     var histogram: [Double] { analysis?.histogram ?? [] }
     var canAutoEnhance: Bool { sourceAnalysis != nil }
-    var supportsPortrait: Bool { faceGeometry != nil }
+    var supportsPortrait: Bool { !faceGeometries.isEmpty }
     var isLivePhoto: Bool {
         asset.mediaType == .image && asset.mediaSubtypes.contains(.photoLive)
     }
@@ -46,6 +239,8 @@ final class PhotoEditorModel {
     private var sliderBaseline: EditRecipe?
     private var watermarkBaseline: EditRecipe?
     private var portraitBaseline: EditRecipe?
+    private var cropBaseline: EditRecipe?
+    private var overlayBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -76,10 +271,36 @@ final class PhotoEditorModel {
             sourceCIImage = CIImage(cgImage: cgImage)
             sourceAnalysis = ImageStatistics.analyze(cgImage)
             analysis = sourceAnalysis
-            faceGeometry = FaceDetector.detect(in: cgImage)
+            faceGeometries = FaceDetector.detectAll(in: cgImage)
+            generateFilterThumbnails()
         } else {
             errorMessage = "无法解析照片像素"
         }
+    }
+
+    /// 预生成滤镜缩略图，让用户在套用前就能看到真实效果。
+    private func generateFilterThumbnails() {
+        guard let originalImage else { return }
+        let side: CGFloat = 132
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            let scale = max(side / max(originalImage.size.width, 1), side / max(originalImage.size.height, 1))
+            let drawSize = CGSize(width: originalImage.size.width * scale, height: originalImage.size.height * scale)
+            let origin = CGPoint(x: (side - drawSize.width) / 2, y: (side - drawSize.height) / 2)
+            originalImage.draw(in: CGRect(origin: origin, size: drawSize))
+        }
+        guard let squareCG = square.cgImage else { return }
+        let squareCI = CIImage(cgImage: squareCG)
+        var results: [EditPreset: UIImage] = [.original: square]
+        for preset in EditPreset.allCases where preset != .original {
+            let output = preset.recipe.apply(to: squareCI, face: nil)
+            if let cg = ciContext.createCGImage(output, from: output.extent) {
+                results[preset] = UIImage(cgImage: cg)
+            }
+        }
+        filterThumbnails = results
     }
 
     // MARK: - Adjustments
@@ -179,21 +400,119 @@ final class PhotoEditorModel {
         rerender()
     }
 
-    /// 一键美颜：轻度磨皮、美白、祛痘、肤色、五官微调与立体光影。
+    /// 一键美颜（自然档）：轻度磨皮、美白、祛痘、肤色、五官微调与立体光影。
     func applyOneTapBeauty() {
+        applyPortraitPreset(.natural)
+    }
+
+    /// 套用三档一键美颜之一（自然 / 精致 / 清透）。
+    func applyPortraitPreset(_ preset: PortraitPresetKind) {
         guard supportsPortrait else {
             statusMessage = "未检测到人脸，无法应用一键美颜"
             return
         }
         var updated = recipe
-        updated.portrait = .oneTapBeauty
+        updated.portrait = preset.settings.clamped()
         recipe = updated
         rerender()
-        statusMessage = "已应用一键美颜，可继续微调"
+        statusMessage = "已应用「\(preset.title)」美颜，可继续微调"
+    }
+
+    func updatePortraitTool(_ value: Double) {
+        var settings = recipe.portrait
+        selectedPortraitTool.set(value, in: &settings)
+        updatePortrait(settings)
+    }
+
+    func resetSelectedPortraitTool() {
+        var settings = recipe.portrait
+        selectedPortraitTool.set(selectedPortraitTool.neutralValue, in: &settings)
+        updatePortrait(settings)
     }
 
     func resetPortrait() {
         updatePortrait(PortraitSettings())
+    }
+
+    // MARK: - Text & sticker overlays
+
+    func beginOverlayEditing() {
+        if overlayBaseline == nil {
+            overlayBaseline = recipe
+        }
+    }
+
+    func endOverlayEditing() {
+        guard let baseline = overlayBaseline else { return }
+        overlayBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    @discardableResult
+    func addOverlay(text: String, isSticker: Bool = false, color: OverlayColor? = nil) -> UUID? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        // 新图层稍微错开，避免连续添加时完全重叠。
+        let offset = Double(recipe.overlays.count % 5) * 0.045
+        var overlay = TextOverlay(
+            text: String(trimmed.prefix(60)),
+            fontStyle: isSticker ? .sans : .sans,
+            color: color ?? (isSticker ? .yellow : .white),
+            fontSize: isSticker ? 0.14 : 0.09,
+            position: OverlayPosition(x: 0.5, y: 0.42 + offset),
+            isSticker: isSticker
+        )
+        overlay.id = UUID()
+        endOverlayEditing()
+        var updated = recipe
+        updated.overlays.append(overlay.clamped())
+        applyRecipe(updated, preset: activePreset)
+        selectedOverlayID = overlay.id
+        return overlay.id
+    }
+
+    func selectOverlay(_ id: UUID?) {
+        selectedOverlayID = id
+    }
+
+    /// 连续改写叠加层（不重新渲染 Core Image 预览，画面由 SwiftUI 叠加层实时绘制）。
+    func mutateOverlay(id: UUID, commit: Bool = false, _ mutate: (inout TextOverlay) -> Void) {
+        guard let index = recipe.overlays.firstIndex(where: { $0.id == id }) else { return }
+        if commit { beginOverlayEditing() }
+        var overlay = recipe.overlays[index]
+        mutate(&overlay)
+        recipe.overlays[index] = overlay.clamped()
+        if commit { endOverlayEditing() }
+    }
+
+    func deleteSelectedOverlay() {
+        guard let selectedOverlayID else { return }
+        endOverlayEditing()
+        var updated = recipe
+        updated.overlays.removeAll { $0.id == selectedOverlayID }
+        applyRecipe(updated, preset: activePreset)
+        self.selectedOverlayID = recipe.overlays.last?.id
+    }
+
+    func duplicateSelectedOverlay() {
+        guard let selected = selectedOverlay, let index = recipe.overlays.firstIndex(where: { $0.id == selected.id }) else { return }
+        var copy = selected
+        copy.id = UUID()
+        copy.position = OverlayPosition(x: selected.position.x + 0.06, y: selected.position.y + 0.05)
+        endOverlayEditing()
+        var updated = recipe
+        updated.overlays.insert(copy.clamped(), at: min(index + 1, updated.overlays.count))
+        applyRecipe(updated, preset: activePreset)
+        selectedOverlayID = copy.id
+    }
+
+    func clearOverlays() {
+        guard !recipe.overlays.isEmpty else { return }
+        endOverlayEditing()
+        var updated = recipe
+        updated.overlays = []
+        applyRecipe(updated, preset: activePreset)
+        selectedOverlayID = nil
     }
 
     // MARK: - Watermark & frame
@@ -236,23 +555,50 @@ final class PhotoEditorModel {
 
     // MARK: - Crop & rotate
 
+    func beginCropEditing() {
+        if cropBaseline == nil {
+            cropBaseline = recipe
+        }
+    }
+
+    func endCropEditing() {
+        guard let baseline = cropBaseline else { return }
+        cropBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    func setStraighten(_ value: Double) {
+        let clamped = min(max(value, -15), 15)
+        guard abs(recipe.straighten - clamped) > 0.001 else { return }
+        if cropBaseline == nil {
+            cropBaseline = recipe
+        }
+        var updated = recipe
+        updated.straighten = clamped
+        recipe = updated
+        rerender()
+    }
+
     func setCropAspect(_ aspect: CropAspect) {
         guard recipe.cropAspect != aspect else { return }
         var updated = recipe
         updated.cropAspect = aspect
         applyRecipe(updated, preset: activePreset)
+        cropBaseline = nil
     }
 
     func rotateClockwise() {
         var updated = recipe
         updated.rotateQuarterTurns = (recipe.rotateQuarterTurns + 1) % 4
         applyRecipe(updated, preset: activePreset)
+        cropBaseline = nil
     }
 
     func toggleFlipHorizontal() {
         var updated = recipe
         updated.flipHorizontal.toggle()
         applyRecipe(updated, preset: activePreset)
+        cropBaseline = nil
     }
 
     func resetCropAndRotation() {
@@ -261,7 +607,18 @@ final class PhotoEditorModel {
         updated.cropAspect = .original
         updated.rotateQuarterTurns = 0
         updated.flipHorizontal = false
+        updated.straighten = 0
         applyRecipe(updated, preset: activePreset)
+        cropBaseline = nil
+    }
+
+    /// 仅把拉直角度归零，保留裁剪比例与旋转方向。
+    func resetStraighten() {
+        guard abs(recipe.straighten) > 0.001 else { return }
+        var updated = recipe
+        updated.straighten = 0
+        applyRecipe(updated, preset: activePreset)
+        cropBaseline = nil
     }
 
     func resetSelectedTool() {
@@ -272,7 +629,14 @@ final class PhotoEditorModel {
 
     func resetAll() {
         presetIntensity = 1.0
+        selectedOverlayID = nil
         applyRecipe(EditRecipe(), preset: .original)
+    }
+
+    /// 清空内联提示（错误/保存成功）。
+    func dismissNotice() {
+        errorMessage = nil
+        savedMessage = nil
     }
 
     /// 一键自动增强：以原图平均亮度为依据自动调整曝光、对比与影调。
@@ -316,6 +680,8 @@ final class PhotoEditorModel {
         sliderBaseline = nil
         watermarkBaseline = nil
         portraitBaseline = nil
+        cropBaseline = nil
+        overlayBaseline = nil
         rerender()
     }
 
@@ -328,6 +694,8 @@ final class PhotoEditorModel {
         sliderBaseline = nil
         watermarkBaseline = nil
         portraitBaseline = nil
+        cropBaseline = nil
+        overlayBaseline = nil
         rerender()
     }
 
@@ -360,6 +728,8 @@ final class PhotoEditorModel {
         }
         recordHistory(from: recipe)
         sliderBaseline = nil
+        cropBaseline = nil
+        overlayBaseline = nil
         recipe = newRecipe
         activePreset = preset
         rerender()
@@ -374,7 +744,7 @@ final class PhotoEditorModel {
             analysis = sourceAnalysis
             return
         }
-        let output = recipe.apply(to: source, face: faceGeometry)
+        let output = recipe.apply(to: source, faces: faceGeometries)
         if let cgImage = ciContext.createCGImage(output, from: output.extent) {
             let baseImage = UIImage(cgImage: cgImage)
             analysis = ImageStatistics.analyze(cgImage) ?? sourceAnalysis
@@ -421,21 +791,27 @@ final class PhotoEditorModel {
         }
 
         let source = CIImage(cgImage: cgImage)
-        var output = recipe.isIdentity ? source : recipe.apply(to: source, face: faceGeometry)
+        var output = recipe.isIdentity ? source : recipe.apply(to: source, faces: faceGeometries)
         // 将裁剪/旋转后的图像平移到原点，确保导出完整内容
         let extent = output.extent
         output = output.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
         let data: Data?
-        if recipe.watermark.isEnabled {
-            // 水印与画框需要按像素绘制文字：先渲染滤镜结果，再由合成器统一加框并编码 JPEG。
+        if recipe.watermark.isEnabled || recipe.hasOverlays {
+            // 水印/画框/文字与贴纸需要按像素绘制文字：先渲染滤镜结果，再由合成器统一加框、叠加文字并编码 JPEG。
             if let baseCG = ciContext.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: colorSpace) {
-                let composed = WatermarkComposer.render(
-                    UIImage(cgImage: baseCG),
-                    settings: recipe.watermark,
-                    date: asset.creationDate ?? Date()
-                )
+                var composed = UIImage(cgImage: baseCG)
+                if recipe.watermark.isEnabled {
+                    composed = WatermarkComposer.render(
+                        composed,
+                        settings: recipe.watermark,
+                        date: asset.creationDate ?? Date()
+                    )
+                }
+                if recipe.hasOverlays {
+                    composed = OverlayComposer.render(composed, overlays: recipe.overlays)
+                }
                 data = composed.jpegData(compressionQuality: 0.95)
             } else {
                 data = nil
@@ -459,6 +835,7 @@ final class PhotoEditorModel {
 
     /// 实况照片导出：复制原始实况后，把滤镜/人像逐帧写入副本的静帧与动态视频。
     private func saveLivePhotoCopy() async {
+        endOverlayEditing()
         isSaving = true
         defer {
             isSaving = false

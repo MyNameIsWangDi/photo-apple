@@ -24,7 +24,7 @@ struct CameraView: View {
     @State private var focusHideTask: Task<Void, Never>?
     @State private var pinchStartZoom: CGFloat?
     @State private var isPinching = false
-    @State private var showsToolsSheet = false
+    @State private var showsToolsTray = false
     @Namespace private var glassNamespace
     @AppStorage(SettingsKey.showGrid) private var showGrid = false
     @AppStorage(SettingsKey.showLevel) private var showLevel = false
@@ -42,21 +42,27 @@ struct CameraView: View {
                 countdownOverlay
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
+
+            if let error = model.errorMessage {
+                VStack {
+                    EditorNoticeBanner(
+                        text: error,
+                        symbol: "exclamationmark.triangle.fill",
+                        tint: .orange,
+                        actionTitle: "知道了"
+                    ) {
+                        model.errorMessage = nil
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 4)
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .animation(.snappy(duration: 0.2), value: model.countdown)
         .animation(.snappy(duration: 0.15), value: isPinching)
-        .sheet(isPresented: $showsToolsSheet) {
-            CameraToolsSheet(
-                model: model,
-                showGrid: $showGrid,
-                showLevel: $showLevel,
-                activeProControl: $activeProControl
-            )
-            .presentationDetents([.height(318)])
-            .presentationCornerRadius(36)
-            .presentationBackground(.clear)
-            .presentationDragIndicator(.hidden)
-        }
+        .animation(.snappy(duration: 0.22), value: model.errorMessage)
         .preferredColorScheme(.dark)
         .task(id: isActive) {
             guard isActive else {
@@ -72,7 +78,7 @@ struct CameraView: View {
                 // 否则模拟器会留下系统权限弹窗，遮挡后续所有页面截图
                 model.isCameraAvailable = false
                 if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_TOOLS"] == "1" {
-                    showsToolsSheet = true
+                    showsToolsTray = true
                 }
                 return
             }
@@ -105,20 +111,6 @@ struct CameraView: View {
             level.stop()
             focusHideTask?.cancel()
         }
-        .alert("提示", isPresented: alertBinding) {
-            Button("好", role: .cancel) { model.errorMessage = nil }
-        } message: {
-            Text(model.errorMessage ?? "")
-        }
-    }
-
-    private var alertBinding: Binding<Bool> {
-        Binding(
-            get: { model.errorMessage != nil },
-            set: { newValue in
-                if !newValue { model.errorMessage = nil }
-            }
-        )
     }
 
     // MARK: - Viewfinder
@@ -362,10 +354,23 @@ struct CameraView: View {
             viewfinderCard
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            proStrip
+            if showsToolsTray {
+                inlineToolsTray
+                    .padding(.bottom, 6)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            if model.mode == .pro {
+                proStrip
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
+            modeStrip
 
             bottomControls
         }
+        .animation(.snappy(duration: 0.24), value: showsToolsTray)
+        .animation(.snappy(duration: 0.24), value: model.mode)
         .padding(.top, 4)
         .padding(.bottom, 2)
     }
@@ -397,18 +402,21 @@ struct CameraView: View {
                     Spacer()
 
                     Button {
-                        showsToolsSheet = true
+                        withAnimation(.snappy(duration: 0.22)) {
+                            showsToolsTray.toggle()
+                        }
                         Haptics.selection()
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 21, weight: .bold))
+                        Image(systemName: showsToolsTray ? "xmark" : "plus")
+                            .font(.system(size: 20, weight: .bold))
                             .foregroundStyle(.black)
                             .frame(width: 66, height: 40)
                             .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
                     .background(.white, in: Capsule(style: .continuous))
-                    .accessibilityLabel("拍摄工具")
+                    .accessibilityLabel(showsToolsTray ? "收起拍摄工具" : "拍摄工具")
+                    .accessibilityIdentifier("camera-tools-toggle")
                 }
                 .padding(.horizontal, 16)
             }
@@ -1000,6 +1008,164 @@ struct CameraView: View {
         .accessibilityLabel("变焦轮盘")
     }
 
+    // MARK: - Mode strip（页面内联模式切换）
+
+    private var modeStrip: some View {
+        HStack(spacing: 4) {
+            ForEach(CaptureMode.allCases) { mode in
+                let isSelected = model.mode == mode
+                Button {
+                    guard !model.isRecording && model.countdown == 0 else { return }
+                    withAnimation(.snappy(duration: 0.26)) {
+                        model.mode = mode
+                        if mode != .pro {
+                            showsToolsTray = false
+                        }
+                    }
+                    Haptics.selection()
+                } label: {
+                    Text(mode.title)
+                        .font(.system(size: 12, weight: isSelected ? .bold : .medium, design: .rounded))
+                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.82))
+                        .frame(width: 56, height: 30)
+                        .background {
+                            if isSelected {
+                                Capsule(style: .continuous).fill(Color.yellow)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isRecording || model.countdown > 0)
+                .accessibilityLabel(mode.title)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("camera-mode-\(mode.rawValue)")
+            }
+        }
+        .padding(4)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.bottom, 4)
+    }
+
+    // MARK: - Inline tools tray（页面内联工具托盘，替代底部弹窗）
+
+    private var inlineToolsTray: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Label("拍摄工具", systemImage: "camera")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.86))
+                Spacer()
+                Button {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        showsToolsTray = false
+                    }
+                } label: {
+                    Text("收起")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.86))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.1), in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("收起拍摄工具")
+                .accessibilityIdentifier("camera-tools-collapse")
+            }
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4),
+                spacing: 12
+            ) {
+                cameraToolButton(title: "网格", systemName: "grid", isActive: showGrid) {
+                    showGrid.toggle()
+                    Haptics.selection()
+                }
+                cameraToolButton(title: "水平仪", systemName: "level", isActive: showLevel) {
+                    showLevel.toggle()
+                    Haptics.selection()
+                }
+                cameraToolButton(title: "倒计时", systemName: "timer", isActive: model.timer != .off) {
+                    model.cycleTimer()
+                    Haptics.selection()
+                }
+                cameraToolButton(title: "闪光灯", systemName: model.flashMode.symbol, isActive: model.flashMode != .off) {
+                    model.cycleFlash()
+                    Haptics.selection()
+                }
+                cameraToolButton(title: "曝光", systemName: "plusminus", isActive: activeProControl == .ev) {
+                    withAnimation(.snappy(duration: 0.24)) {
+                        if model.mode != .pro {
+                            model.mode = .pro
+                        }
+                        activeProControl = activeProControl == .ev ? nil : .ev
+                        showsToolsTray = false
+                    }
+                }
+                cameraToolButton(
+                    title: "RAW",
+                    systemName: "r.circle",
+                    isActive: model.isProRAWEnabled,
+                    isEnabled: model.supportsProRAW
+                ) {
+                    model.toggleProRAW()
+                    Haptics.selection()
+                }
+                cameraToolButton(title: "专业模式", systemName: "camera.aperture", isActive: model.mode == .pro) {
+                    withAnimation(.snappy(duration: 0.26)) {
+                        model.mode = model.mode == .pro ? .photo : .pro
+                        showsToolsTray = false
+                    }
+                    Haptics.selection()
+                }
+                cameraToolButton(title: "翻转镜头", systemName: "camera.rotate", isActive: false) {
+                    model.switchCamera()
+                    Haptics.selection()
+                    withAnimation(.snappy(duration: 0.22)) {
+                        showsToolsTray = false
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding(.horizontal, 14)
+        .accessibilityIdentifier("camera-tools-tray")
+    }
+
+    private func cameraToolButton(
+        title: String,
+        systemName: String,
+        isActive: Bool,
+        isEnabled: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: systemName)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(isActive ? accent : Color.white)
+                    .frame(width: 42, height: 42)
+                    .background(Color.white.opacity(isActive ? 0.16 : 0.09), in: Circle())
+                    .overlay {
+                        Circle().stroke(isActive ? accent.opacity(0.85) : Color.white.opacity(0.08), lineWidth: 1)
+                    }
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isActive ? accent : Color.white.opacity(0.88))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.35)
+        .accessibilityLabel(title)
+    }
+
     // MARK: - Bottom dock（图库 / 工具 / 快门 / 模式 / 翻转）
 
     private var bottomControls: some View {
@@ -1010,18 +1176,18 @@ struct CameraView: View {
             Spacer(minLength: 0)
             shutterButton
             Spacer(minLength: 0)
-            modeMenuButton
-            Spacer(minLength: 0)
             flipButton
         }
         .padding(.horizontal, 20)
-        .padding(.top, 6)
+        .padding(.top, 4)
         .padding(.bottom, 4)
     }
 
     private var toolsButton: some View {
         Button {
-            showsToolsSheet = true
+            withAnimation(.snappy(duration: 0.22)) {
+                showsToolsTray.toggle()
+            }
             Haptics.selection()
         } label: {
             Image(systemName: "camera")
@@ -1033,37 +1199,7 @@ struct CameraView: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("拍摄工具")
-    }
-
-    private var modeMenuButton: some View {
-        Menu {
-            ForEach(CaptureMode.allCases) { mode in
-                Button {
-                    withAnimation(.snappy(duration: 0.28)) {
-                        model.mode = mode
-                    }
-                } label: {
-                    if model.mode == mode {
-                        Label(mode.title, systemImage: "checkmark")
-                    } else {
-                        Text(mode.title)
-                    }
-                }
-            }
-        } label: {
-            VStack(spacing: 2) {
-                Image(systemName: "circle.hexagongrid.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(model.mode.title)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.86))
-            }
-            .frame(width: 58, height: 62)
-            .contentShape(Rectangle())
-        }
-        .disabled(model.isRecording || model.countdown > 0)
-        .accessibilityLabel("拍摄模式：\(model.mode.title)")
+        .accessibilityIdentifier("camera-tools-button")
     }
 
     private var flipButton: some View {
@@ -1402,117 +1538,5 @@ struct LevelIndicatorView: View {
             }
         }
         .shadow(color: .black.opacity(0.35), radius: 2)
-    }
-}
-// MARK: - Camera tools sheet（拍摄工具底部面板）
-
-struct CameraToolsSheet: View {
-    @Bindable var model: CameraModel
-    @Binding var showGrid: Bool
-    @Binding var showLevel: Bool
-    @Binding var activeProControl: ProControl?
-    @Environment(\.dismiss) private var dismiss
-
-    private let accent = Color(red: 1.0, green: 0.58, blue: 0.0)
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
-
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: 18) {
-            toolButton(title: "网格", systemName: "grid", isActive: showGrid) {
-                showGrid.toggle()
-                Haptics.selection()
-            }
-            toolButton(title: "水平仪", systemName: "level", isActive: showLevel) {
-                showLevel.toggle()
-                Haptics.selection()
-            }
-            toolButton(title: "倒计时", systemName: "timer", isActive: model.timer != .off) {
-                model.cycleTimer()
-                Haptics.selection()
-            }
-            toolButton(title: "闪光灯", systemName: model.flashMode.symbol, isActive: model.flashMode != .off) {
-                model.cycleFlash()
-                Haptics.selection()
-            }
-            toolButton(title: "曝光", systemName: "plusminus", isActive: activeProControl == .ev) {
-                activeProControl = activeProControl == .ev ? nil : .ev
-                dismiss()
-            }
-            toolButton(
-                title: "RAW",
-                systemName: "r.circle",
-                isActive: model.isProRAWEnabled,
-                isEnabled: model.supportsProRAW
-            ) {
-                model.toggleProRAW()
-                Haptics.selection()
-            }
-            toolButton(title: "专业模式", systemName: "camera.aperture", isActive: model.mode == .pro) {
-                withAnimation(.snappy(duration: 0.28)) {
-                    model.mode = model.mode == .pro ? .photo : .pro
-                }
-                dismiss()
-            }
-            toolButton(title: "翻转镜头", systemName: "camera.rotate", isActive: false) {
-                model.switchCamera()
-                Haptics.selection()
-                dismiss()
-            }
-        }
-        .padding(.horizontal, 22)
-        .padding(.top, 30)
-        .padding(.bottom, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(Color.black.opacity(0.6))
-            }
-            .ignoresSafeArea()
-        }
-        .overlay {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 36,
-                bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0,
-                topTrailingRadius: 36,
-                style: .continuous
-            )
-            .stroke(Color.white.opacity(0.12), lineWidth: 1)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-        }
-    }
-
-    private func toolButton(
-        title: String,
-        systemName: String,
-        isActive: Bool,
-        isEnabled: Bool = true,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: systemName)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(isActive ? accent : Color.white)
-                    .frame(width: 48, height: 48)
-                    .background(Color.white.opacity(isActive ? 0.14 : 0.08), in: Circle())
-                    .overlay {
-                        Circle().stroke(isActive ? accent.opacity(0.8) : Color.white.opacity(0.08), lineWidth: 1)
-                    }
-                Text(title)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(isActive ? accent : Color.white.opacity(0.9))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.35)
-        .accessibilityLabel(title)
     }
 }

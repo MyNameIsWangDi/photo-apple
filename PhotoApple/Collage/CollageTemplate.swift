@@ -2,8 +2,66 @@ import CoreGraphics
 import Foundation
 import UIKit
 
+/// 拼图背景色板：`original` 表示沿用模板自带底色。
+nonisolated enum CollagePalette: String, CaseIterable, Identifiable, Sendable {
+    case original
+    case white
+    case cream
+    case night
+    case blush
+    case sage
+    case sky
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .original: return "原色"
+        case .white: return "纯白"
+        case .cream: return "奶油"
+        case .night: return "墨黑"
+        case .blush: return "雾粉"
+        case .sage: return "鼠尾草"
+        case .sky: return "雾蓝"
+        }
+    }
+
+    var color: UIColor? {
+        switch self {
+        case .original: return nil
+        case .white: return UIColor(white: 0.985, alpha: 1)
+        case .cream: return UIColor(red: 0.965, green: 0.94, blue: 0.895, alpha: 1)
+        case .night: return UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1)
+        case .blush: return UIColor(red: 0.965, green: 0.89, blue: 0.90, alpha: 1)
+        case .sage: return UIColor(red: 0.855, green: 0.895, blue: 0.855, alpha: 1)
+        case .sky: return UIColor(red: 0.865, green: 0.91, blue: 0.955, alpha: 1)
+        }
+    }
+}
+
+/// 拼图样式微调：间距倍率、圆角倍率与背景色板。
+nonisolated struct CollageStyle: Equatable, Sendable {
+    /// 槽位间距倍率（0.3...2.0）。
+    var gapScale: Double = 1.0
+    /// 圆角倍率（0...3.0）。
+    var cornerScale: Double = 1.0
+    var palette: CollagePalette = .original
+
+    func clamped() -> CollageStyle {
+        CollageStyle(
+            gapScale: min(max(gapScale, 0.3), 2.0),
+            cornerScale: min(max(cornerScale, 0), 3.0),
+            palette: palette
+        )
+    }
+
+    func backgroundColor(for template: CollageTemplate) -> UIColor {
+        palette.color ?? template.backgroundColor
+    }
+}
+
 /// 拼图模板：每个模板给出固定画幅、背景色与 1～9 个槽位的归一化布局。
-enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
+nonisolated enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
     case grid4
     case hero
     case magazine
@@ -128,9 +186,11 @@ enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 
     /// 每个槽位的归一化矩形（0～1，原点左上角，y 向下）。
-    func slots(count rawCount: Int) -> [CGRect] {
+    /// `gapScale` 用于拼图面板里的间距滑杆：1 为模板默认间距。
+    func slots(count rawCount: Int, gapScale: CGFloat = 1) -> [CGRect] {
         let count = min(max(rawCount, imageCountRange.lowerBound), imageCountRange.upperBound)
         let pad = padding
+        let gap = self.gap * max(0.3, min(gapScale, 2.0))
         var available = CGRect(
             x: pad,
             y: pad,

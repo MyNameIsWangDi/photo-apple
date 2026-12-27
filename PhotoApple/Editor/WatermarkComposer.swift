@@ -258,18 +258,20 @@ enum WatermarkComposer {
     private static func drawCaption(in layout: Layout, settings: WatermarkSettings, date: Date?) {
         let brand = settings.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let dateText = settings.showDate ? formattedDate(date) : nil
-        guard !brand.isEmpty || dateText != nil else { return }
+        let subtitle = settings.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !brand.isEmpty || dateText != nil || !subtitle.isEmpty else { return }
 
         let horizontalInset = max(8, layout.side * 0.55)
         let textRect = layout.captionRect.insetBy(dx: horizontalInset, dy: 0)
         guard textRect.width > 4 else { return }
 
         if layout.style == .polaroid {
-            drawPolaroidCaption(in: layout, textRect: textRect, brand: brand, dateText: dateText, settings: settings)
+            let detail = [dateText, subtitle.isEmpty ? nil : subtitle].compactMap { $0 }.joined(separator: "  ·  ")
+            drawPolaroidCaption(in: layout, textRect: textRect, brand: brand, dateText: detail.isEmpty ? nil : detail, settings: settings)
             return
         }
         if layout.style == .magazine {
-            drawMagazineCaption(in: layout, textRect: textRect, brand: brand, dateText: dateText, settings: settings)
+            drawMagazineCaption(in: layout, textRect: textRect, brand: brand, dateText: dateText, subtitle: subtitle, settings: settings)
             return
         }
 
@@ -309,6 +311,22 @@ enum WatermarkComposer {
             ]))
         }
 
+        if !subtitle.isEmpty {
+            if combined.length > 0 {
+                combined.append(NSAttributedString(string: "   ·   ", attributes: [
+                    .font: dateFont,
+                    .foregroundColor: layout.secondaryTextColor.withAlphaComponent(0.8),
+                    .paragraphStyle: paragraph
+                ]))
+            }
+            combined.append(NSAttributedString(string: subtitle, attributes: [
+                .font: dateFont,
+                .foregroundColor: layout.secondaryTextColor,
+                .kern: dateKern,
+                .paragraphStyle: paragraph
+            ]))
+        }
+
         let lineHeight = ceil(max(brandFont.lineHeight, dateFont.lineHeight))
         let drawRect = CGRect(
             x: textRect.minX,
@@ -324,9 +342,10 @@ enum WatermarkComposer {
         textRect: CGRect,
         brand: String,
         dateText: String?,
+        subtitle: String,
         settings: WatermarkSettings
     ) {
-        guard !brand.isEmpty || dateText != nil else { return }
+        guard !brand.isEmpty || dateText != nil || !subtitle.isEmpty else { return }
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = textAlignment(settings.alignment)
         paragraph.lineBreakMode = .byTruncatingTail
@@ -352,6 +371,21 @@ enum WatermarkComposer {
                 .font: font,
                 .foregroundColor: layout.secondaryTextColor,
                 .kern: 2.0,
+                .paragraphStyle: paragraph
+            ]))
+        }
+        if !subtitle.isEmpty {
+            if combined.length > 0 {
+                combined.append(NSAttributedString(string: "  ·  ", attributes: [
+                    .font: font,
+                    .foregroundColor: layout.secondaryTextColor.withAlphaComponent(0.7),
+                    .paragraphStyle: paragraph
+                ]))
+            }
+            combined.append(NSAttributedString(string: subtitle.uppercased(), attributes: [
+                .font: font,
+                .foregroundColor: layout.secondaryTextColor,
+                .kern: 1.8,
                 .paragraphStyle: paragraph
             ]))
         }

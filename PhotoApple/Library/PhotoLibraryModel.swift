@@ -7,6 +7,7 @@ nonisolated enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
     case all
     case photos
     case videos
+    case live
     case favorites
 
     var id: String { rawValue }
@@ -16,6 +17,7 @@ nonisolated enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
         case .all: return "全部"
         case .photos: return "照片"
         case .videos: return "视频"
+        case .live: return "实况"
         case .favorites: return "收藏"
         }
     }
@@ -25,6 +27,7 @@ nonisolated enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
         case .all: return "circle.grid.2x2"
         case .photos: return "photo"
         case .videos: return "video"
+        case .live: return "livephoto"
         case .favorites: return "heart"
         }
     }
@@ -206,6 +209,8 @@ final class PhotoLibraryModel {
             return assets.filter { $0.mediaType == .image }
         case .videos:
             return assets.filter { $0.mediaType == .video }
+        case .live:
+            return assets.filter { $0.mediaType == .image && $0.mediaSubtypes.contains(.photoLive) }
         case .favorites:
             return assets.filter { $0.isFavorite }
         }
