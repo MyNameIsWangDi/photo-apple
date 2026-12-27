@@ -57,15 +57,6 @@ jobs:
           cat /tmp/run.log
           echo "exit=$code"
           if [ "$code" -ne 0 ]; then
-            python3 - <<'PY'
-import json, os, urllib.request
-log = open('/tmp/run.log', 'r', errors='replace').read()[-12000:]
-body = json.dumps({'title': 'apply-v2 failure debug', 'body': '```\n' + log + '\n```'}).encode()
-req = urllib.request.Request(f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/issues", data=body, headers={'Authorization': 'Bearer ' + os.environ['DISPATCH_TOKEN'], 'Accept': 'application/vnd.github+json'})
-try:
-  print(urllib.request.urlopen(req).status)
-except Exception as exc:
-  print('issue create failed', exc)
-PY
+            python3 -c 'import json,os,urllib.request; log=open("/tmp/run.log",errors="replace").read()[-12000:]; body=json.dumps({"title":"apply-v2 failure debug","body":chr(96)*3+"\n"+log+"\n"+chr(96)*3}).encode(); req=urllib.request.Request("https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/issues", data=body, headers={"Authorization":"Bearer "+os.environ["DISPATCH_TOKEN"],"Accept":"application/vnd.github+json"}); print(urllib.request.urlopen(req).status)'
             exit "$code"
           fi
