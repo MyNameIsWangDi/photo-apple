@@ -30,8 +30,7 @@ jobs:
           ls -lh /tmp/v9.tar.gz
           tar -xzf /tmp/v9.tar.gz -C /tmp/v9payload
           echo "payload files: $(find /tmp/v9payload -type f | wc -l)"
-          rsync -a --delete --exclude=.git /tmp/v9payload/ ./
-          rm -f .github/workflows/sync-v9.yml
+          rsync -a --delete --exclude=.git --exclude=.github/ /tmp/v9payload/ ./
           git status --short | head -80
 
       - name: Commit and push
