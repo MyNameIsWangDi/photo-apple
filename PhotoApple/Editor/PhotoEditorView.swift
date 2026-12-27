@@ -209,11 +209,15 @@ struct PhotoEditorView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            canvasHint
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
+        }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 noticeBanner
                 statusToast
-                canvasHint
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 4)
