@@ -20,12 +20,12 @@ jobs:
       - name: Apply source zip and push
         run: |
           set -euo pipefail
-          curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -m 300 "https://aka.doubaocdn.com/s/UM4noyVkyp" -o /tmp/v7.zip
-          unzip -o /tmp/v7.zip -d .
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -m 300 "https://aka.doubaocdn.com/s/bCmyWlKqF2" -o /tmp/v8.zip
+          unzip -o /tmp/v8.zip -d .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add PhotoApple PhotoAppleTests PhotoAppleUITests
-          if git diff --cached --quiet; then echo "no changes to commit"; else git commit -m "fix: move PhotoKit writes off MainActor and stabilize UI tests"; fi
+          if git diff --cached --quiet; then echo "no changes to commit"; else git commit -m "fix: seed gating, header hit testing and UI test hooks"; fi
           git pull --rebase origin main
           git push origin HEAD:main
       - name: Dispatch iOS CI
