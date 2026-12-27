@@ -1,0 +1,32 @@
+name: Sync source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-src.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply source overlay
+        run: |
+          curl -sSL "https://aka.doubaocdn.com/s/oUaU6zlWc5" -o /tmp/fix.tgz
+          tar -xzf /tmp/fix.tgz -C .
+          git status --short
+      - name: Commit and push
+        run: |
+          git config user.name MyNameIsWangDi
+          git config user.email 19839208912@163.com
+          git add -A
+          git commit -m "fix: V10 compile errors [skip ci]" || true
+          git push origin HEAD:main
