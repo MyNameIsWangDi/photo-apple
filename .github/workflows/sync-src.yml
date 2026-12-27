@@ -1,3 +1,4 @@
+# temporary source sync helper
 name: Sync source
 on:
   workflow_dispatch:
