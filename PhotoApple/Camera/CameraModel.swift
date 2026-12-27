@@ -540,10 +540,7 @@ final class CameraModel {
                 errorMessage = "没有相册写入权限，无法保存照片"
                 return
             }
-            try await PHPhotoLibrary.shared().performChanges {
-                let request = PHAssetCreationRequest.forAsset()
-                request.addResource(with: .photo, data: data, options: nil)
-            }
+            try await PhotoLibraryWriter.addImageData(data)
             if let thumbnail = UIImage(data: data) {
                 lastCapturedThumbnail = thumbnail
             }
@@ -560,9 +557,7 @@ final class CameraModel {
                 errorMessage = "没有相册写入权限，无法保存视频"
                 return
             }
-            try await PHPhotoLibrary.shared().performChanges {
-                _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            }
+            try await PhotoLibraryWriter.addVideo(at: url)
         } catch {
             errorMessage = "保存视频失败：\(error.localizedDescription)"
         }

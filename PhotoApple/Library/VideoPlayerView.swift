@@ -113,9 +113,7 @@ struct VideoPlayerView: View {
         let box = PhotoAssetBox(asset: asset)
         Task {
             do {
-                try await PHPhotoLibrary.shared().performChanges {
-                    PHAssetChangeRequest(for: box.asset).isFavorite = newValue
-                }
+                try await PhotoLibraryWriter.setFavorite(newValue, assetBox: box)
                 isFavorite = newValue
             } catch {
                 errorMessage = "收藏操作失败：\(error.localizedDescription)"

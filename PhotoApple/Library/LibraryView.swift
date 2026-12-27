@@ -52,7 +52,7 @@ struct LibraryView: View {
             // TabView 会预先实例化所有 Tab；仅在切到图库时才访问相册，避免启动即弹权限框
             guard isActive else { return }
             #if DEBUG
-            await applyScreenshotScopeIfNeeded()
+            applyScreenshotScopeIfNeeded()
             #endif
             await model.refresh()
             #if DEBUG

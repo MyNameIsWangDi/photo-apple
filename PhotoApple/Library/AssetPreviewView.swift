@@ -250,9 +250,7 @@ struct AssetPreviewView: View {
         let newValue = !isFavorite
         let box = PhotoAssetBox(asset: asset)
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest(for: box.asset).isFavorite = newValue
-            }
+            try await PhotoLibraryWriter.setFavorite(newValue, assetBox: box)
             isFavorite = newValue
             Haptics.selection()
         } catch {
@@ -267,10 +265,7 @@ struct AssetPreviewView: View {
         Task {
             defer { isDeleting = false }
             do {
-                try await PHPhotoLibrary.shared().performChanges {
-                    let targets: [PHAsset] = [box.asset]
-                    PHAssetChangeRequest.deleteAssets(targets as NSArray)
-                }
+                try await PhotoLibraryWriter.delete(assetBox: box)
                 dismiss()
             } catch {
                 errorMessage = "删除失败：\(error.localizedDescription)"

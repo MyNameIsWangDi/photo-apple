@@ -26,22 +26,16 @@ enum DebugMediaSeeder {
         }
 
         guard let portraitData = portraitSampleData() else { return false }
-        let gradientPayloads = gradientSamples().map { ImagePayload(image: $0) }
+        let gradientData = gradientSamples()
+        guard !gradientData.isEmpty else { return false }
         let createdID = CreatedAssetBox()
 
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                let now = Date()
-                for (index, payload) in gradientPayloads.enumerated() {
-                    guard let image = payload.image else { continue }
-                    let request = PHAssetChangeRequest.creationRequestForAsset(from: image)
-                    request.creationDate = now.addingTimeInterval(Double(index - 10) * 60)
-                }
-                let portraitRequest = PHAssetCreationRequest.forAsset()
-                portraitRequest.addResource(with: .photo, data: portraitData, options: nil)
-                portraitRequest.creationDate = now
-                createdID.localIdentifier = portraitRequest.placeholderForCreatedAsset?.localIdentifier
-            }
+            try await PhotoLibraryWriter.addDebugSeed(
+                portraitData: portraitData,
+                gradientData: gradientData,
+                createdPortraitID: createdID
+            )
             if let identifier = createdID.localIdentifier {
                 UserDefaults.standard.set(identifier, forKey: portraitDefaultsKey)
             }
@@ -75,7 +69,7 @@ enum DebugMediaSeeder {
         return try? Data(contentsOf: url)
     }
 
-    private static func gradientSamples() -> [UIImage] {
+    private static func gradientSamples() -> [Data] {
         let palette: [(UIColor, UIColor)] = [
             (UIColor(red: 0.98, green: 0.62, blue: 0.45, alpha: 1), UIColor(red: 0.55, green: 0.30, blue: 0.72, alpha: 1)),
             (UIColor(red: 0.24, green: 0.62, blue: 0.88, alpha: 1), UIColor(red: 0.08, green: 0.22, blue: 0.45, alpha: 1)),
@@ -85,8 +79,8 @@ enum DebugMediaSeeder {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        return palette.enumerated().map { index, colors in
-            UIGraphicsImageRenderer(size: size, format: format).image { context in
+        return palette.enumerated().compactMap { index, colors in
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
                 let cg = context.cgContext
                 if let gradient = CGGradient(
                     colorsSpace: CGColorSpaceCreateDeviceRGB(),
@@ -118,6 +112,7 @@ enum DebugMediaSeeder {
                 ]
                 label.draw(at: CGPoint(x: 96, y: size.height - 220), withAttributes: attributes)
             }
+            return image.jpegData(compressionQuality: 0.9)
         }
     }
 }

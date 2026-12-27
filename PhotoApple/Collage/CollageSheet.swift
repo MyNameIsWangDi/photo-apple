@@ -119,11 +119,12 @@ final class CollageModel {
             return
         }
 
-        let box = CollageImageBox(image: image)
+        guard let data = image.jpegData(compressionQuality: 0.95) else {
+            errorMessage = "保存失败：无法编码图片"
+            return
+        }
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAsset(from: box.image)
-            }
+            try await PhotoLibraryWriter.addImageData(data)
             Haptics.notify(.success)
             withAnimation(.snappy(duration: 0.22)) {
                 toastMessage = "已保存到图库"

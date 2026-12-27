@@ -335,9 +335,7 @@ final class PhotoEditorModel {
         let newValue = !isFavorite
         let box = PhotoAssetBox(asset: asset)
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest(for: box.asset).isFavorite = newValue
-            }
+            try await PhotoLibraryWriter.setFavorite(newValue, assetBox: box)
             isFavorite = newValue
         } catch {
             errorMessage = "收藏操作失败：\(error.localizedDescription)"
@@ -452,10 +450,7 @@ final class PhotoEditorModel {
         }
 
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                let request = PHAssetCreationRequest.forAsset()
-                request.addResource(with: .photo, data: data, options: nil)
-            }
+            try await PhotoLibraryWriter.addImageData(data)
             savedMessage = "已保存为新照片，原图未修改"
         } catch {
             errorMessage = "保存失败：\(error.localizedDescription)"

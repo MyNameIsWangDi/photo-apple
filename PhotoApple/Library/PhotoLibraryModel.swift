@@ -269,9 +269,7 @@ final class PhotoLibraryModel {
         let target = !asset.isFavorite
         let box = PhotoAssetBox(asset: asset)
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest(for: box.asset).isFavorite = target
-            }
+            try await PhotoLibraryWriter.setFavorite(target, assetBox: box)
             loadAssets()
         } catch {
             errorMessage = "收藏操作失败：\(error.localizedDescription)"
@@ -291,11 +289,7 @@ final class PhotoLibraryModel {
         guard !assets.isEmpty else { return }
         let boxes = assets.map { PhotoAssetBox(asset: $0) }
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                for box in boxes {
-                    PHAssetChangeRequest(for: box.asset).isFavorite = favorite
-                }
-            }
+            try await PhotoLibraryWriter.setFavorite(favorite, assetBoxes: boxes)
             exitSelection()
             loadAssets()
         } catch {
@@ -307,9 +301,7 @@ final class PhotoLibraryModel {
         guard !targets.isEmpty else { return }
         let boxes = targets.map { PhotoAssetBox(asset: $0) }
         do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.deleteAssets(boxes.map(\.asset) as NSArray)
-            }
+            try await PhotoLibraryWriter.delete(assetBoxes: boxes)
             exitSelection()
             loadAssets()
         } catch {
