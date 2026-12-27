@@ -33,10 +33,13 @@ jobs:
             cp "$f" "$GITHUB_WORKSPACE/$rel"
           done
           cd "$GITHUB_WORKSPACE"
-          rm -f .github/workflows/apply-v2.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "V2.0: Portrait retouch, 19 ambience presets with intensity, magazine/ticket/festival frames, collage templates, Live Photo export"
-          git push origin HEAD:main
+          git add .github/workflows/ios.yml PhotoApple PhotoAppleTests
+          if git diff --cached --quiet; then
+            echo "No source changes to commit"
+          else
+            git commit -m "V2.0: Portrait retouch, 19 ambience presets with intensity, magazine/ticket/festival frames, collage templates, Live Photo export"
+            git push origin HEAD:main
+          fi
           curl -sS -X POST -H "Authorization: Bearer ${DISPATCH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ios.yml/dispatches" -d '{"ref":"main"}'
