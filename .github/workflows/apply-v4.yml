@@ -1,0 +1,29 @@
+name: Apply V4 source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/apply-v4.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply source zip and push
+        run: |
+          set -euo pipefail
+          curl -fsSL -m 60 "https://aka.doubaocdn.com/s/LhVAl3u60v" -o /tmp/v4.zip
+          unzip -o /tmp/v4.zip -d .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PhotoApple PhotoAppleUITests
+          git commit -m "fix: collage slot compile errors, portrait warning, UI flow tests"
+          git pull --rebase origin main
+          git push origin HEAD:main
