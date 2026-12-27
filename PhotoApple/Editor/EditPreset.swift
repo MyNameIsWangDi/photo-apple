@@ -10,21 +10,6 @@ nonisolated enum PresetCategory: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var category: PresetCategory {
-        switch self {
-        case .clean, .soft, .cream, .peach:
-            return .portrait
-        case .film, .fuji, .ccd, .flash, .retro, .polaroid:
-            return .film
-        case .sunset, .blueHour, .mint, .cinematic, .night, .forest, .punch:
-            return .landscape
-        case .mono:
-            return .mono
-        case .original:
-            return .all
-        }
-    }
-
     var title: String {
         switch self {
         case .all: return "全部"
@@ -59,6 +44,22 @@ nonisolated enum EditPreset: String, CaseIterable, Identifiable, Sendable {
     case punch
 
     var id: String { rawValue }
+
+    /// 滤镜所属分类，用于滤镜面板顶部的分组胶囊。
+    var category: PresetCategory {
+        switch self {
+        case .clean, .soft, .cream, .peach:
+            return .portrait
+        case .film, .fuji, .ccd, .flash, .retro, .polaroid:
+            return .film
+        case .sunset, .blueHour, .mint, .cinematic, .night, .forest, .punch:
+            return .landscape
+        case .mono:
+            return .mono
+        case .original:
+            return .all
+        }
+    }
 
     var title: String {
         switch self {

@@ -326,8 +326,9 @@ nonisolated enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, 
             return [card]
         case 2:
             let width = (rect.width - cardGap) / 2
-            let height = min(rect.height, width * 1.24)
-            let y = rect.midY - height / 2
+            let height = min(rect.height / 1.06, width * 1.24)
+            // 两张卡片上下错落 6%，整体高度按 1.06 倍预留并垂直居中，避免下缘越界。
+            let y = rect.midY - height * 1.06 / 2
             return [
                 CGRect(x: rect.minX, y: y, width: width, height: height),
                 CGRect(x: rect.minX + width + cardGap, y: y + height * 0.06, width: width, height: height)
