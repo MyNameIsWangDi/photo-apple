@@ -370,7 +370,7 @@ struct PortraitPanel: View {
     private var oneTapContent: some View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 24, alignment: .top) {
+                HStack(alignment: .top, spacing: 24) {
                     ForEach(PortraitPresetKind.allCases) { preset in
                         presetTab(preset)
                     }
