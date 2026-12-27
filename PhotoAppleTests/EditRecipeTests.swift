@@ -475,12 +475,31 @@ struct EditRecipeTests {
         #expect(output != nil)
         if let output {
             #expect(abs(output.size.width / output.size.height - 1) < 0.02)
-            if let cgImage = output.cgImage, let data = cgImage.dataProvider?.data, let ptr = CFDataGetBytePtr(data) {
-                let bpp = max(1, cgImage.bitsPerPixel / 8)
-                let offset = (cgImage.width / 2 + (cgImage.height - 1) * cgImage.bytesPerRow) * bpp
-                let r = ptr[offset], g = ptr[offset + 1], b = ptr[offset + 2]
-                // 四周应填充指定墨黑色背景，而不是模板默认的米色。
-                #expect(r < 40 && g < 40 && b < 40, "自定义背景色未生效：\(r),\(g),\(b)")
+            if let cgImage = output.cgImage {
+                // 统一转为 RGBA8 再采样，避免受 CGImage 原始字节序影响。
+                let width = cgImage.width
+                let height = cgImage.height
+                var pixels = [UInt8](repeating: 0, count: width * height * 4)
+                let colorSpace = CGColorSpaceCreateDeviceRGB()
+                let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+                    guard let context = CGContext(
+                        data: buffer.baseAddress,
+                        width: width,
+                        height: height,
+                        bitsPerComponent: 8,
+                        bytesPerRow: width * 4,
+                        space: colorSpace,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                    ) else { return false }
+                    context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+                    return true
+                }
+                if drawn {
+                    // 画布正中心位于四宫格的横纵间距交叉处，应显示自定义墨黑背景。
+                    let offset = ((height / 2) * width + width / 2) * 4
+                    let r = pixels[offset], g = pixels[offset + 1], b = pixels[offset + 2]
+                    #expect(r < 40 && g < 40 && b < 40, "自定义背景色未生效：\(r),\(g),\(b)")
+                }
             }
         }
     }

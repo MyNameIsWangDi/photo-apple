@@ -1131,7 +1131,6 @@ struct CameraView: View {
         .padding(.vertical, 12)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .padding(.horizontal, 14)
-        .accessibilityIdentifier("camera-tools-tray")
     }
 
     private func cameraToolButton(
