@@ -1,4 +1,4 @@
-# sync v5
+# sync v5 trigger
 name: Sync source payload
 on:
   push:
