@@ -42,7 +42,7 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(thumb.waitForExistence(timeout: 20), "图库应加载出照片缩略图")
         thumb.tap()
 
-        let close = app.buttons["关闭"]
+        let close = app.buttons["preview-close"]
         XCTAssertTrue(close.waitForExistence(timeout: 12), "点按缩略图应先进入预览页")
         XCTAssertFalse(app.buttons["人像精修"].exists, "预览页不应直接是编辑器")
 
@@ -65,7 +65,7 @@ final class FeatureFlowUITests: XCTestCase {
         app.buttons["完成"].tap()
 
         XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 10), "完成后应回到编辑器")
-        app.buttons["关闭"].tap()
+        app.buttons["editor-close"].tap()
     }
 
     @MainActor
@@ -88,7 +88,7 @@ final class FeatureFlowUITests: XCTestCase {
         app.buttons["完成"].tap()
 
         XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 10), "关闭水印面板后应回到编辑器")
-        app.buttons["关闭"].tap()
+        app.buttons["editor-close"].tap()
     }
 
     @MainActor
@@ -105,9 +105,10 @@ final class FeatureFlowUITests: XCTestCase {
         // 直接点按首行前三格的中心坐标，避免 SwiftUI 网格单元格无障碍 frame 在选中态下的定位偏差。
         let columnCenters: [CGFloat] = [0.10, 0.30, 0.50]
         for normalizedX in columnCenters {
-            app.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.22)).tap()
-            Thread.sleep(forTimeInterval: 0.3)
+            app.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.24)).tap()
+            Thread.sleep(forTimeInterval: 0.35)
         }
+        XCTAssertTrue(app.staticTexts["已选 3 项"].waitForExistence(timeout: 6), "点按前三张照片后应进入已选 3 项状态")
 
         let collageButton = app.buttons["拼图"]
         XCTAssertTrue(collageButton.waitForExistence(timeout: 10), "选择照片后应出现拼图按钮")
@@ -119,6 +120,6 @@ final class FeatureFlowUITests: XCTestCase {
             magazineTemplate.tap()
         }
         XCTAssertTrue(app.buttons["保存拼图到图库"].waitForExistence(timeout: 10))
-        app.buttons["关闭"].tap()
+        app.buttons["collage-close"].tap()
     }
 }

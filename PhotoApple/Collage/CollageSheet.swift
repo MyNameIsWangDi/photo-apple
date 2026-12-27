@@ -191,6 +191,7 @@ struct CollageSheet: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("关闭") { dismiss() }
                         .foregroundStyle(.white.opacity(0.82))
+                        .accessibilityIdentifier("collage-close")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Text("已选 \(model.assets.count) 张")

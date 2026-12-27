@@ -25,6 +25,7 @@ struct LibraryView: View {
     @State private var infoAsset: SelectedAsset?
     @State private var collageRequest: CollageRequest?
     @State private var pendingBatchDelete = false
+    @State private var debugSeedReady = false
 
     // 苹果原生照片 App 风格的浏览状态
     @State private var scope: LibraryScope = .all
@@ -59,6 +60,7 @@ struct LibraryView: View {
             if await DebugMediaSeeder.seedIfNeeded() {
                 await model.refresh()
             }
+            debugSeedReady = true
             await openPreviewForScreenshotIfNeeded()
             await openEditorForScreenshotIfNeeded()
             await openCollageForScreenshotIfNeeded()
@@ -244,7 +246,11 @@ struct LibraryView: View {
             permissionDenied
 
         case .authorized, .limited:
-            if model.assets.isEmpty {
+            if isWaitingForDebugSeed {
+                ProgressView("正在准备样张…")
+                    .tint(.yellow)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.assets.isEmpty {
                 ContentUnavailableView(
                     "暂无照片",
                     systemImage: "photo.on.rectangle.angled",
@@ -254,6 +260,14 @@ struct LibraryView: View {
                 libraryBody
             }
         }
+    }
+
+    private var isWaitingForDebugSeed: Bool {
+        #if DEBUG
+        DebugMediaSeeder.isEnabled && !debugSeedReady
+        #else
+        false
+        #endif
     }
 
     private var scopeBinding: Binding<LibraryScope> {
@@ -386,6 +400,8 @@ struct LibraryView: View {
                     endPoint: .bottom
                 )
             )
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 

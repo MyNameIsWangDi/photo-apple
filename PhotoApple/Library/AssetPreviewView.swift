@@ -116,6 +116,7 @@ struct AssetPreviewView: View {
             circleButton(systemName: "xmark", accessibilityLabel: "关闭") {
                 dismiss()
             }
+            .accessibilityIdentifier("preview-close")
 
             Spacer(minLength: 4)
 

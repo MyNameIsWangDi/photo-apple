@@ -130,6 +130,7 @@ struct PhotoEditorView: View {
                 dismiss()
             }
             .accessibilityLabel("关闭")
+            .accessibilityIdentifier("editor-close")
 
             GlassIconButton(systemName: "arrow.uturn.backward", size: 42) {
                 model.undo()
