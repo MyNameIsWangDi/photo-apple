@@ -24,6 +24,7 @@ struct PhotoEditorView: View {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 8) {
+                Color.clear.frame(height: 46)
                 Spacer(minLength: 0)
                 canvas
                 Spacer(minLength: 0)
@@ -326,37 +327,35 @@ struct PhotoEditorView: View {
     }
 
     private var modeBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(EditorMode.allCases) { mode in
-                    Button {
-                        switchMode(mode)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: mode.symbol)
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(mode.title)
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        }
-                        .foregroundStyle(model.activeMode == mode ? Color.black : Color.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
-                        .contentShape(.capsule)
+        HStack(spacing: 4) {
+            ForEach(EditorMode.allCases) { mode in
+                let isSelected = model.activeMode == mode
+                Button {
+                    switchMode(mode)
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: mode.symbol)
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(mode.title)
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
-                    .buttonStyle(.plain)
-                    .glassEffect(
-                        model.activeMode == mode
-                            ? .regular.tint(.yellow).interactive()
-                            : .regular.interactive(),
-                        in: .capsule
-                    )
-                    .accessibilityLabel(mode.accessibilityLabel)
-                    .accessibilityAddTraits(model.activeMode == mode ? .isSelected : [])
+                    .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.9))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .contentShape(.rect(cornerRadius: 14))
                 }
+                .buttonStyle(.plain)
+                .glassEffect(
+                    isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
+                    in: .rect(cornerRadius: 14)
+                )
+                .accessibilityLabel(mode.accessibilityLabel)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 1)
         }
+        .padding(.horizontal, 2)
     }
 
     // MARK: - Screenshot / UI-test environment

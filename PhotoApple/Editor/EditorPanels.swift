@@ -1190,7 +1190,11 @@ struct TextPanel: View {
                 .frame(width: 30, alignment: .leading)
             Slider(
                 value: Binding(
-                    get: { model.recipe.overlays.first(where: { $0.id == id })?.fontSize == nil ? value : currentValue(id: id, title: title) },
+                    get: {
+                        model.recipe.overlays.first(where: { $0.id == id }).map {
+                            title == "字号" ? $0.fontSize : $0.rotationDegrees
+                        } ?? value
+                    },
                     set: { newValue in
                         model.beginOverlayEditing()
                         model.mutateOverlay(id: id) { apply(&$0, newValue) }
@@ -1217,10 +1221,6 @@ struct TextPanel: View {
         }
     }
 
-    private func currentValue(id: UUID, title: String) -> Double {
-        guard let overlay = model.recipe.overlays.first(where: { $0.id == id }) else { return 0 }
-        return title == "字号" ? overlay.fontSize : overlay.rotationDegrees
-    }
 }
 
 // MARK: - 画布文字/贴纸交互层

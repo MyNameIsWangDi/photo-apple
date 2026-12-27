@@ -90,6 +90,8 @@ final class CollageModel {
             self.isRendering = false
             if rendered == nil {
                 self.errorMessage = "拼图渲染失败，请重试。"
+            } else {
+                self.errorMessage = nil
             }
         }
     }
@@ -457,35 +459,33 @@ struct CollageSheet: View {
                 .foregroundStyle(.white.opacity(0.72))
                 .frame(width: 30, alignment: .leading)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(CollagePalette.allCases) { palette in
-                        let isSelected = model.style.palette == palette
-                        let swatchColor = palette.color ?? model.template.backgroundColor
-                        Button {
-                            Haptics.selection()
-                            var style = model.style
-                            style.palette = palette
-                            model.updateStyle(style)
-                        } label: {
-                            Circle()
-                                .fill(Color(uiColor: swatchColor))
-                                .frame(width: 24, height: 24)
-                                .overlay {
-                                    Circle().stroke(.white.opacity(0.25), lineWidth: 0.8)
-                                    if isSelected {
-                                        Circle().stroke(Color.yellow, lineWidth: 2.4)
-                                    }
+            HStack(spacing: 6) {
+                ForEach(CollagePalette.allCases) { palette in
+                    let isSelected = model.style.palette == palette
+                    let swatchColor = palette.color ?? model.template.backgroundColor
+                    Button {
+                        Haptics.selection()
+                        var style = model.style
+                        style.palette = palette
+                        model.updateStyle(style)
+                    } label: {
+                        Circle()
+                            .fill(Color(uiColor: swatchColor))
+                            .frame(width: 24, height: 24)
+                            .overlay {
+                                Circle().stroke(.white.opacity(0.25), lineWidth: 0.8)
+                                if isSelected {
+                                    Circle().stroke(Color.yellow, lineWidth: 2.4)
                                 }
-                                .frame(width: 30, height: 30)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("背景 \(palette.title)")
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            }
+                            .frame(width: 30, height: 30)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("背景 \(palette.title)")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
-                .padding(.horizontal, 1)
+                Spacer(minLength: 0)
             }
         }
         .frame(height: 32)
