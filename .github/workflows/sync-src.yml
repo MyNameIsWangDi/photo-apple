@@ -1,0 +1,27 @@
+# sync v7
+name: Sync source payload
+on:
+  push:
+    paths:
+      - .github/workflows/sync-src.yml
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply payload
+        run: |
+          set -euo pipefail
+          curl -fsSL https://aka.doubaocdn.com/s/WBAIBPz9Dt -o payload.tgz
+          mkdir -p /tmp/payload
+          tar -xzf payload.tgz -C /tmp/payload
+          rsync -a --delete --exclude=.git --exclude=.github/ --exclude=.ci-trigger /tmp/payload/ ./
+          git config user.name MyNameIsWangDi
+          git config user.email 19839208912@163.com
+          git add -A
+          git commit -m "V9: move canvas compare hint to top to avoid covering watermark and overlay [skip ci]" || true
+          git push origin HEAD:main
