@@ -166,8 +166,8 @@ enum CollageTemplate: String, CaseIterable, Identifiable, Hashable, Sendable {
                     .flatMap { Self.rows(count: 2, in: $0, gap: gap) }
             }
             let split = Self.splitHorizontal(available, ratio: 0.58, gap: gap)
-            let right = Self.rows(count: 2, in: split.second, gap: gap)
-            return [split.first, right[0], right[1]]
+            let right = Self.rows(count: 3, in: split.second, gap: gap)
+            return [split.first] + right
         case 5:
             let split = Self.splitHorizontal(available, ratio: 0.56, gap: gap)
             let right = Self.columns(count: 2, in: split.second, gap: gap)

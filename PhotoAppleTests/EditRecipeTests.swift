@@ -248,7 +248,11 @@ struct EditRecipeTests {
         let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 40, height: 30))
         let frame = recipe.applyingLiveFrame(to: input, face: nil)
         #expect(frame.extent == input.extent)
-        #expect(recipe.applyingStyle(from: EditRecipe(), intensity: 0.2).grain == recipe.grain * 0.2)
+
+        var style = EditRecipe()
+        style.grain = 1
+        let graded = EditRecipe().applyingStyle(from: style, intensity: 0.2)
+        #expect(abs(graded.grain - 0.2) < 0.0001)
     }
 
     @Test func watermarkFrameStylesAreComplete() {

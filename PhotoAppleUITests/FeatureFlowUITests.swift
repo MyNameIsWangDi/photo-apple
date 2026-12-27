@@ -81,9 +81,9 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["添加水印边框"].waitForExistence(timeout: 8), "应有水印边框入口")
         app.buttons["添加水印边框"].tap()
 
-        let polaroid = app.buttons["拍立得"]
-        XCTAssertTrue(polaroid.waitForExistence(timeout: 12), "水印面板应列出画框样式")
-        polaroid.tap()
+        let whiteFrame = app.buttons["白边"]
+        XCTAssertTrue(whiteFrame.waitForExistence(timeout: 12), "水印面板应列出画框样式")
+        whiteFrame.tap()
         XCTAssertTrue(app.staticTexts["实时预览"].waitForExistence(timeout: 10), "选择画框后应显示实时预览")
         app.buttons["完成"].tap()
 
@@ -102,11 +102,11 @@ final class FeatureFlowUITests: XCTestCase {
         let photos = app.buttons.matching(NSPredicate(format: "label == %@", "照片缩略图"))
         XCTAssertTrue(photos.firstMatch.waitForExistence(timeout: 15), "图库至少应有 3 张照片用于拼图")
         XCTAssertGreaterThanOrEqual(photos.count, 3, "图库至少应有 3 张照片用于拼图")
-        for index in 0..<3 {
-            let photo = photos.element(boundBy: index)
-            if photo.waitForExistence(timeout: 8) {
-                photo.tap()
-            }
+        // 直接点按首行前三格的中心坐标，避免 SwiftUI 网格单元格无障碍 frame 在选中态下的定位偏差。
+        let columnCenters: [CGFloat] = [0.10, 0.30, 0.50]
+        for normalizedX in columnCenters {
+            app.coordinate(withNormalizedOffset: CGVector(dx: normalizedX, dy: 0.22)).tap()
+            Thread.sleep(forTimeInterval: 0.3)
         }
 
         let collageButton = app.buttons["拼图"]

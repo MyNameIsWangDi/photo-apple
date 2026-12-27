@@ -251,6 +251,16 @@ final class PhotoLibraryModel {
                 items.append(asset)
             }
         }
+        #if DEBUG
+        // 截图 / UI 测试期间把带人脸的样张固定在图库首位，保证点按第一张即可走通人像流程。
+        if ProcessInfo.processInfo.environment["PHOTOAPPLE_SCREENSHOT_MODE"] == "1",
+           let portraitID = UserDefaults.standard.string(forKey: DebugMediaSeeder.portraitDefaultsKey),
+           let index = items.firstIndex(where: { $0.localIdentifier == portraitID }),
+           index > 0 {
+            let portrait = items.remove(at: index)
+            items.insert(portrait, at: 0)
+        }
+        #endif
         assets = items
         selectedIDs.formIntersection(Set(items.map(\.localIdentifier)))
     }

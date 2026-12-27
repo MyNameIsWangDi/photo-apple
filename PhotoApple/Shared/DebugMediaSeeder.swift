@@ -7,6 +7,7 @@ import UIKit
 @MainActor
 enum DebugMediaSeeder {
     static let portraitDefaultsKey = "photoapple.debug.portraitAssetID"
+    private static let seededDefaultsKey = "photoapple.debug.mediaSeeded"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["PHOTOAPPLE_SCREENSHOT_MODE"] == "1"
@@ -19,8 +20,10 @@ enum DebugMediaSeeder {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard status == .authorized || status == .limited else { return false }
 
-        let currentCount = PHAsset.fetchAssets(with: .image, options: nil).count
-        if currentCount >= 4 { return false }
+        // 以持久化标记为准：只要头像样张仍在且上次已完整写入，就不再重复写入。
+        if UserDefaults.standard.bool(forKey: seededDefaultsKey), portraitAsset() != nil {
+            return false
+        }
 
         guard let portraitData = portraitSampleData() else { return false }
         let gradientPayloads = gradientSamples().map { ImagePayload(image: $0) }
@@ -43,6 +46,9 @@ enum DebugMediaSeeder {
                 UserDefaults.standard.set(identifier, forKey: portraitDefaultsKey)
             }
             await waitForAssets(minimum: 4)
+            if createdID.localIdentifier != nil {
+                UserDefaults.standard.set(true, forKey: seededDefaultsKey)
+            }
             return true
         } catch {
             // 调试素材写入失败不影响正常使用
