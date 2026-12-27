@@ -1,4 +1,4 @@
-# sync v6 trigger
+# sync v6 fix
 name: Sync source payload
 on:
   push:
@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Apply payload
         run: |
           set -euo pipefail
@@ -22,4 +24,4 @@ jobs:
           git config user.email 19839208912@163.com
           git add -A
           git commit -m "V9: fix camera tray accessibility propagation and collage style test [skip ci]" || true
-          git push
+          git push origin HEAD:main
