@@ -20,7 +20,7 @@ jobs:
           fetch-depth: 0
       - name: Apply source overlay
         run: |
-          curl -sSL "https://aka.doubaocdn.com/s/oUaU6zlWc5" -o /tmp/fix.tgz
+          curl -sSL "https://aka.doubaocdn.com/s/gGMoEbt4Yr" -o /tmp/fix.tgz
           tar -xzf /tmp/fix.tgz -C .
           git status --short
       - name: Commit and push
@@ -28,6 +28,6 @@ jobs:
           git config user.name MyNameIsWangDi
           git config user.email 19839208912@163.com
           git add -A
-          git commit -m "fix: V10 compile errors [skip ci]" || true
+          git commit -m "fix: V10 pro color identity, video preview crash and tests [skip ci]" || true
           git push origin HEAD:main
-# trigger 2
+# v3
