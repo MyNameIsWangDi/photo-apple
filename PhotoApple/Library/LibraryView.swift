@@ -212,7 +212,7 @@ struct LibraryView: View {
     #endif
 
     private var headerExtraHeight: CGFloat {
-        showsFilterPanel && !model.isSelecting ? 98 : 0
+        showsFilterPanel && !model.isSelecting ? 88 : 0
     }
 
     @ViewBuilder
@@ -234,44 +234,50 @@ struct LibraryView: View {
             if pendingDelete.asset.mediaSubtypes.contains(.photoLive) { return "删除这张实况照片？" }
             return "删除这张照片？"
         }()
-        return HStack(spacing: 10) {
-            Image(systemName: "trash.circle.fill")
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(.red)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text("将从系统相册中永久删除，无法撤销")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.62))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Button("取消") {
-                withAnimation(.snappy(duration: 0.25)) {
-                    pendingBatchDelete = false
-                    pendingDelete = nil
+        return VStack(spacing: 0) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+            HStack(spacing: 8) {
+                Image(systemName: "trash")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.red)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text("将从系统相册中永久删除，无法撤销")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
                 }
-            }
-            .font(.footnote.weight(.semibold))
-            .buttonStyle(.glass)
-            .accessibilityLabel("取消删除")
+                Spacer(minLength: 4)
+                Button("取消") {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        pendingBatchDelete = false
+                        pendingDelete = nil
+                    }
+                }
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(height: 38)
+                .padding(.horizontal, 8)
+                .buttonStyle(.plain)
+                .accessibilityLabel("取消删除")
 
-            Button("确认删除", role: .destructive) {
-                confirmPendingDelete()
+                Button("确认删除", role: .destructive) {
+                    confirmPendingDelete()
+                }
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundStyle(.red)
+                .frame(height: 38)
+                .padding(.horizontal, 8)
+                .buttonStyle(.plain)
+                .accessibilityLabel("确认删除")
             }
-            .font(.footnote.weight(.semibold))
-            .buttonStyle(.glassProminent)
-            .tint(.red)
-            .accessibilityLabel("确认删除")
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 6)
+        .background(EditorPalette.panel)
     }
 
     private func confirmPendingDelete() {
@@ -375,11 +381,10 @@ struct LibraryView: View {
                             gridContent(width: proxy.size.width)
                         }
                     }
-                    .padding(.top, 150 + headerExtraHeight)
+                    .padding(.top, 160 + headerExtraHeight)
                     .padding(.bottom, 24)
                 }
                 .ignoresSafeArea(edges: .top)
-                .scrollEdgeEffectStyle(.soft, for: .top)
                 .simultaneousGesture(magnifyGesture)
 
                 libraryHeader
@@ -394,7 +399,7 @@ struct LibraryView: View {
                         model.errorMessage = nil
                     }
                     .padding(.horizontal, 14)
-                    .padding(.top, 148 + headerExtraHeight)
+                    .padding(.top, 156 + headerExtraHeight)
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(3)
                 }
@@ -404,28 +409,28 @@ struct LibraryView: View {
         .animation(.snappy(duration: 0.24), value: model.errorMessage)
     }
 
-    // MARK: - 顶部毛玻璃标题栏（图库 / 项目数或日期 / 筛选 / 选择）
+    // MARK: - 顶部平面标题栏（图库 / 项目数或日期 / 筛选 / 选择）
 
     private var libraryHeader: some View {
-        VStack(spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text("图库")
-                        .font(.system(size: 38, weight: .bold))
+                        .font(.system(size: 30, weight: .bold))
                         .foregroundStyle(.white)
                     Text(headerSubtitle)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.58))
                         .contentTransition(showsDateSubtitle ? .opacity : .numericText())
                         .animation(.easeInOut(duration: 0.18), value: headerSubtitle)
                 }
 
                 Spacer(minLength: 6)
 
-                HStack(spacing: 8) {
+                HStack(spacing: 2) {
                     if model.isSelecting {
-                        headerPill(model.allSelected ? "取消全选" : "全选") {
-                            withAnimation(.snappy(duration: 0.25)) {
+                        headerPill(model.allSelected ? "取消全选" : "全选", isActive: model.allSelected) {
+                            withAnimation(.snappy(duration: 0.22)) {
                                 model.toggleSelectAll()
                             }
                         }
@@ -433,8 +438,8 @@ struct LibraryView: View {
                         filterToggleButton
                     }
 
-                    headerPill(model.isSelecting ? "完成" : "选择") {
-                        withAnimation(.snappy(duration: 0.25)) {
+                    headerPill(model.isSelecting ? "完成" : "选择", isActive: model.isSelecting) {
+                        withAnimation(.snappy(duration: 0.22)) {
                             model.toggleSelecting()
                             if model.isSelecting {
                                 showsFilterPanel = false
@@ -443,178 +448,152 @@ struct LibraryView: View {
                     }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 2)
+            .padding(.bottom, showsFilterPanel && !model.isSelecting ? 6 : 10)
 
             if showsFilterPanel && !model.isSelecting {
                 inlineFilterPanel
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            // 原生照片 App 顶栏：模糊的照片网格 + Liquid Glass，底部柔和过渡而不是硬边
-            ZStack {
-                headerBackdrop
-                Rectangle().fill(.ultraThinMaterial)
-                LinearGradient(
-                    colors: [Color.black.opacity(0.52), Color.black.opacity(0.26), Color.black.opacity(0.08)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-            .ignoresSafeArea(edges: .top)
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 0.88),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        .background(EditorPalette.dock.ignoresSafeArea(edges: .top))
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(EditorPalette.hairline)
+                .frame(height: 0.5)
         }
-        .animation(.snappy(duration: 0.24), value: showsFilterPanel)
-    }
-
-    private var headerBackdrop: some View {
-        GeometryReader { proxy in
-            if model.filteredAssets.isEmpty {
-                Color.black
-            } else {
-                HStack(spacing: 0) {
-                    ForEach(Array(model.filteredAssets.prefix(4).enumerated()), id: \.element.localIdentifier) { _, asset in
-                        AssetThumbnailView(
-                            asset: asset,
-                            manager: model.imageManager,
-                            showsMediaBadge: false
-                        )
-                        .frame(width: proxy.size.width / 3.2, height: proxy.size.width / 3.2)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .scaleEffect(1.7)
-                .blur(radius: 26)
-                .saturation(1.5)
-                .clipped()
-            }
-        }
+        .animation(.snappy(duration: 0.22), value: showsFilterPanel)
     }
 
     private var filterToggleButton: some View {
         Button {
-            withAnimation(.snappy(duration: 0.24)) {
+            withAnimation(.snappy(duration: 0.22)) {
                 showsFilterPanel.toggle()
             }
         } label: {
-            Image(systemName: showsFilterPanel ? "xmark" : "line.3.horizontal.decrease")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(showsFilterPanel ? Color.black : Color.white)
-                .frame(width: 44, height: 44)
-                .contentShape(.circle)
+            HStack(spacing: 4) {
+                Image(systemName: showsFilterPanel ? "xmark" : "line.3.horizontal.decrease")
+                    .font(.system(size: 12, weight: .bold))
+                Text(showsFilterPanel ? "收起" : "筛选")
+                    .font(.system(size: 13.5, weight: .semibold))
+            }
+            .foregroundStyle(showsFilterPanel ? EditorPalette.yellow : Color.white.opacity(0.84))
+            .padding(.horizontal, 9)
+            .frame(height: 36)
+            .overlay(alignment: .bottom) {
+                if showsFilterPanel {
+                    Rectangle().fill(EditorPalette.yellow).frame(width: 20, height: 2)
+                }
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(
-            showsFilterPanel ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-            in: .circle
-        )
         .accessibilityLabel("浏览与筛选")
         .accessibilityAddTraits(showsFilterPanel ? .isSelected : [])
     }
 
-    /// 内联浏览 / 筛选面板：替代系统 Menu 弹窗，维度与类型一眼可见。
+    /// 内联浏览 / 筛选面板：直角深色条 + 文字下划线选中态，不使用胶囊与毛玻璃。
     private var inlineFilterPanel: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 6) {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
                 Text("浏览")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.62))
-                    .frame(width: 30, alignment: .leading)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(width: 34, alignment: .leading)
                 ForEach(LibraryScope.allCases) { item in
-                    let isSelected = scope == item
-                    Button {
+                    filterTabLabel(item.title, isSelected: scope == item) {
                         scopeBinding.wrappedValue = item
-                    } label: {
-                        Text(item.title)
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
-                            .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.86))
-                            .padding(.horizontal, 11)
-                            .frame(height: 30)
-                            .contentShape(.capsule)
                     }
-                    .buttonStyle(.plain)
-                    .glassEffect(
-                        isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                        in: .capsule
-                    )
                     .accessibilityLabel(item.title)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityAddTraits(scope == item ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
                 Button {
                     Task { await model.refresh() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.84))
-                        .frame(width: 30, height: 30)
-                        .contentShape(.circle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .frame(width: 32, height: 34)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("刷新图库")
             }
+            .frame(height: 38)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    Text("筛选")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.62))
-                        .frame(width: 30, alignment: .leading)
-                    ForEach(LibraryFilter.allCases) { filter in
-                        let isSelected = model.filter == filter
-                        Button {
-                            filterBinding.wrappedValue = filter
-                        } label: {
-                            Label(filter.title, systemImage: filter.systemImage)
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.86))
-                                .padding(.horizontal, 10)
-                                .frame(height: 30)
-                                .contentShape(.capsule)
+            Rectangle()
+                .fill(EditorPalette.softHairline)
+                .frame(height: 0.5)
+
+            HStack(spacing: 0) {
+                Text("筛选")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .frame(width: 34, alignment: .leading)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(LibraryFilter.allCases) { filter in
+                            filterTabLabel(filter.title, isSelected: model.filter == filter) {
+                                filterBinding.wrappedValue = filter
+                            }
+                            .accessibilityLabel(filter.title)
+                            .accessibilityAddTraits(model.filter == filter ? .isSelected : [])
                         }
-                        .buttonStyle(.plain)
-                        .glassEffect(
-                            isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                            in: .capsule
-                        )
-                        .accessibilityLabel(filter.title)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 1)
             }
+            .frame(height: 38)
         }
-        .padding(10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .padding(.horizontal, 16)
+        .background(EditorPalette.panel)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(EditorPalette.hairline)
+                .frame(height: 0.5)
+        }
     }
 
-    private func headerPill(_ title: String, action: @escaping () -> Void) -> some View {
+    private func filterTabLabel(
+        _ title: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .frame(height: 44)
-                .contentShape(.capsule)
+                .font(.system(size: 12.5, weight: isSelected ? .bold : .medium))
+                .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.58))
+                .padding(.horizontal, 9)
+                .frame(height: 34)
+                .overlay(alignment: .bottom) {
+                    if isSelected {
+                        Rectangle()
+                            .fill(EditorPalette.yellow)
+                            .frame(width: 16, height: 2)
+                    }
+                }
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+
+    private func headerPill(_ title: String, isActive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(isActive ? EditorPalette.yellow : Color.white.opacity(0.84))
+                .padding(.horizontal, 9)
+                .frame(height: 36)
+                .overlay(alignment: .bottom) {
+                    if isActive {
+                        Rectangle().fill(EditorPalette.yellow).frame(width: 20, height: 2)
+                    }
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private var gridColumns: [GridItem] {
@@ -765,91 +744,114 @@ struct LibraryView: View {
     }
 
     private var selectionBar: some View {
-        HStack(spacing: 6) {
-            Text(model.selectionCount == 0 ? "点按选择项目" : "已选 \(model.selectionCount) 项")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.85))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.leading, 6)
+        VStack(spacing: 0) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+            HStack(spacing: 2) {
+                Text(model.selectionCount == 0 ? "点按选择项目" : "已选 \(model.selectionCount) 项")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.leading, 16)
 
-            Spacer(minLength: 2)
+                Spacer(minLength: 2)
 
-            Button {
-                let images = collageImageAssets
-                guard !images.isEmpty else { return }
-                Haptics.impact(.light)
-                collageRequest = CollageRequest(assets: images)
-            } label: {
-                Label("拼图", systemImage: "square.grid.2x2.fill")
+                Button {
+                    let images = collageImageAssets
+                    guard !images.isEmpty else { return }
+                    Haptics.impact(.light)
+                    collageRequest = CollageRequest(assets: images)
+                } label: {
+                    Label("拼图", systemImage: "square.grid.2x2")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .labelStyle(.titleAndIcon)
+                        .padding(.horizontal, 6)
+                        .frame(height: 42)
+                        .contentShape(.rect)
+                }
+                .foregroundStyle(canCollage ? EditorPalette.yellow : Color.white.opacity(0.24))
+                .disabled(!canCollage)
+                .buttonStyle(.plain)
+
+                Button {
+                    Task { await model.setFavorite(true, for: model.selectedAssets()) }
+                } label: {
+                    Image(systemName: "heart")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 38, height: 42)
+                        .contentShape(.rect)
+                }
+                .foregroundStyle(model.selectionCount == 0 ? Color.white.opacity(0.24) : Color.white.opacity(0.85))
+                .disabled(model.selectionCount == 0)
+                .buttonStyle(.plain)
+                .accessibilityLabel("收藏")
+
+                Button {
+                    Task { await model.setFavorite(false, for: model.selectedAssets()) }
+                } label: {
+                    Image(systemName: "heart.slash")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 38, height: 42)
+                        .contentShape(.rect)
+                }
+                .foregroundStyle(model.selectionCount == 0 ? Color.white.opacity(0.24) : Color.white.opacity(0.85))
+                .disabled(model.selectionCount == 0)
+                .buttonStyle(.plain)
+                .accessibilityLabel("取消收藏")
+
+                Button(role: .destructive) {
+                    pendingBatchDelete = true
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 38, height: 42)
+                        .contentShape(.rect)
+                }
+                .foregroundStyle(model.selectionCount == 0 ? Color.white.opacity(0.24) : Color.red.opacity(0.92))
+                .disabled(model.selectionCount == 0)
+                .buttonStyle(.plain)
+                .accessibilityLabel("删除")
+                .padding(.trailing, 8)
             }
-            .disabled(!canCollage)
-
-            Button {
-                Task { await model.setFavorite(true, for: model.selectedAssets()) }
-            } label: {
-                Label("收藏", systemImage: "heart")
-                    .labelStyle(.iconOnly)
-            }
-            .disabled(model.selectionCount == 0)
-            .accessibilityLabel("收藏")
-
-            Button {
-                Task { await model.setFavorite(false, for: model.selectedAssets()) }
-            } label: {
-                Label("取消收藏", systemImage: "heart.slash")
-                    .labelStyle(.iconOnly)
-            }
-            .disabled(model.selectionCount == 0)
-            .accessibilityLabel("取消收藏")
-
-            Button(role: .destructive) {
-                pendingBatchDelete = true
-            } label: {
-                Label("删除", systemImage: "trash")
-                    .labelStyle(.iconOnly)
-            }
-            .disabled(model.selectionCount == 0)
-            .accessibilityLabel("删除")
+            .frame(height: 48)
         }
-        .font(.footnote.weight(.semibold))
-        .buttonStyle(.glass)
-        .tint(.yellow)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 6)
+        .background(EditorPalette.dock)
     }
 
     private var limitedBanner: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            Rectangle()
+                .fill(EditorPalette.yellow)
+                .frame(width: 2, height: 16)
             Image(systemName: "photo.badge.checkmark")
-                .foregroundStyle(.yellow)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(EditorPalette.yellow)
             Text("当前仅可访问你授权的照片")
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.85))
-            Spacer()
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.8))
+            Spacer(minLength: 4)
             Button("管理") {
                 model.presentLimitedPicker()
             }
-            .font(.footnote.weight(.semibold))
-            .buttonStyle(.glass)
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(EditorPalette.yellow)
+            .buttonStyle(.plain)
         }
-        .padding(12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+        .background(EditorPalette.panel)
     }
 
     private var permissionDenied: some View {
         VStack(spacing: 14) {
             Image(systemName: "photo.on.rectangle.angled")
-                .font(.system(size: 46, weight: .thin))
-                .foregroundStyle(.yellow.opacity(0.8))
+                .font(.system(size: 44, weight: .thin))
+                .foregroundStyle(EditorPalette.yellow.opacity(0.85))
             Text("需要相册权限")
-                .font(.headline)
+                .font(.system(size: 18, weight: .bold))
             Text("请允许 PhotoApple 访问相册，以便浏览和编辑你的照片与视频。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.55))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 36)
             Button("前往系统设置") {
@@ -857,8 +859,12 @@ struct LibraryView: View {
                     UIApplication.shared.open(url)
                 }
             }
-            .buttonStyle(.glassProminent)
-            .tint(.yellow)
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(.black)
+            .frame(width: 190, height: 44)
+            .background(EditorPalette.yellow)
+            .buttonStyle(.plain)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

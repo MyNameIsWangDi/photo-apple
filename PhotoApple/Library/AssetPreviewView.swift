@@ -116,14 +116,13 @@ struct AssetPreviewView: View {
             Spacer(minLength: 0)
             if !showInfo, !showDeleteConfirm {
                 bottomBar
-                    .padding(.bottom, 14)
             }
         }
     }
 
     private var topBar: some View {
-        HStack(spacing: 6) {
-            circleButton(systemName: "xmark", accessibilityLabel: "关闭") {
+        HStack(spacing: 2) {
+            flatButton(systemName: "xmark", accessibilityLabel: "关闭") {
                 dismiss()
             }
             .accessibilityIdentifier("preview-close")
@@ -131,13 +130,11 @@ struct AssetPreviewView: View {
             Spacer(minLength: 2)
 
             Text(headerSubtitle)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.92))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.66))
                 .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .padding(.horizontal, 10)
-                .frame(height: 34)
-                .glassEffect(.regular, in: .capsule)
+                .minimumScaleFactor(0.65)
+                .layoutPriority(1)
 
             Spacer(minLength: 2)
 
@@ -145,17 +142,16 @@ struct AssetPreviewView: View {
                 Task { await toggleFavorite() }
             } label: {
                 Image(systemName: isFavorite ? "heart.fill" : "heart")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(isFavorite ? Color.yellow : Color.white)
-                    .frame(width: 42, height: 42)
-                    .contentShape(Circle())
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(isFavorite ? EditorPalette.yellow : Color.white.opacity(0.9))
+                    .frame(width: 40, height: 44)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
 
-            circleButton(systemName: "info.circle", accessibilityLabel: "查看信息") {
-                withAnimation(.snappy(duration: 0.25)) {
+            flatButton(systemName: "info.circle", accessibilityLabel: "查看信息") {
+                withAnimation(.snappy(duration: 0.22)) {
                     showDeleteConfirm = false
                     showInfo = true
                     chromeVisible = true
@@ -163,8 +159,8 @@ struct AssetPreviewView: View {
             }
             .accessibilityIdentifier("preview-info")
 
-            circleButton(systemName: "trash", accessibilityLabel: "删除") {
-                withAnimation(.snappy(duration: 0.25)) {
+            flatButton(systemName: "trash", accessibilityLabel: "删除") {
+                withAnimation(.snappy(duration: 0.22)) {
                     showInfo = false
                     showDeleteConfirm = true
                     chromeVisible = true
@@ -172,17 +168,33 @@ struct AssetPreviewView: View {
             }
             .accessibilityIdentifier("preview-delete")
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
+        .padding(.leading, 8)
+        .padding(.trailing, 8)
+        .frame(height: 48)
+        .background {
+            Color.black.opacity(0.92).ignoresSafeArea(edges: .top)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
     }
 
     @ViewBuilder
     private var bottomBar: some View {
         if isVideo {
-            HStack(spacing: 10) {
-                circleButton(systemName: "info.circle", accessibilityLabel: "查看信息") {
+            HStack(spacing: 8) {
+                Button {
                     openInfo()
+                } label: {
+                    Label("信息", systemImage: "info.circle")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.86))
+                        .padding(.horizontal, 10)
+                        .frame(height: 44)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("查看信息")
                 .accessibilityIdentifier("preview-video-info")
 
                 Button {
@@ -191,38 +203,48 @@ struct AssetPreviewView: View {
                     showVideoEditor = true
                 } label: {
                     Label("编辑视频", systemImage: "waveform.path.ecg.rectangle")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.black)
-                        .padding(.horizontal, 22)
-                        .frame(height: 48)
-                        .contentShape(.capsule)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(EditorPalette.yellow)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
                 .accessibilityLabel("编辑视频")
                 .accessibilityIdentifier("preview-edit-video")
 
-                circleButton(systemName: "trash", accessibilityLabel: "删除") {
+                flatButton(systemName: "trash", accessibilityLabel: "删除") {
                     requestDelete()
                 }
                 .accessibilityIdentifier("preview-video-delete")
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background {
+                EditorPalette.dock.opacity(0.96).ignoresSafeArea(edges: .bottom)
+            }
+            .overlay(alignment: .top) {
+                Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+            }
         } else {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 if isLivePhoto {
                     Button {
                         Haptics.selection()
                         livePlayToken += 1
                     } label: {
                         Label("播放实况", systemImage: "livephoto")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .frame(height: 48)
-                            .contentShape(.capsule)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .padding(.horizontal, 14)
+                            .frame(height: 44)
+                            .overlay {
+                                Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 0.7)
+                            }
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
                     .accessibilityLabel("播放实况照片")
                 }
 
@@ -232,33 +254,40 @@ struct AssetPreviewView: View {
                     showEditor = true
                 } label: {
                     Label("编辑", systemImage: "slider.horizontal.3")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.black)
-                        .padding(.horizontal, 24)
-                        .frame(height: 48)
-                        .contentShape(.capsule)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(EditorPalette.yellow)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
                 .accessibilityLabel(isLivePhoto ? "编辑实况照片" : "编辑照片")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background {
+                EditorPalette.dock.opacity(0.96).ignoresSafeArea(edges: .bottom)
+            }
+            .overlay(alignment: .top) {
+                Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
             }
         }
     }
 
-    private func circleButton(
+    private func flatButton(
         systemName: String,
         accessibilityLabel: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .contentShape(Circle())
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 40, height: 44)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel(accessibilityLabel)
     }
 
@@ -290,56 +319,64 @@ struct AssetPreviewView: View {
     private var deleteConfirmOverlay: some View {
         VStack {
             Spacer(minLength: 0)
-            VStack(spacing: 10) {
-                Image(systemName: "trash.circle.fill")
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(.red)
-                Text("删除这\(isVideo ? "段视频" : (isLivePhoto ? "张实况照片" : "张照片"))？")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                Text("将从系统相册中永久删除，无法撤销。")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.68))
-                    .multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                VStack(spacing: 8) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.red)
+                    Text("删除这\(isVideo ? "段视频" : (isLivePhoto ? "张实况照片" : "张照片"))？")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text("将从系统相册中永久删除，无法撤销。")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 18)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
 
-                HStack(spacing: 10) {
+                Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+
+                HStack(spacing: 0) {
                     Button {
-                        withAnimation(.snappy(duration: 0.25)) {
+                        withAnimation(.snappy(duration: 0.22)) {
                             showDeleteConfirm = false
                         }
                     } label: {
                         Text("取消")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.86))
                             .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .contentShape(.capsule)
+                            .frame(height: 48)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
                     .accessibilityLabel("取消删除")
+
+                    Rectangle().fill(EditorPalette.hairline).frame(width: 0.5, height: 48)
 
                     Button {
                         deleteAsset()
                     } label: {
                         Text("删除\(isVideo ? "视频" : "照片")")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.red)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .contentShape(.capsule)
+                            .frame(height: 48)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
                     .disabled(isDeleting)
                     .accessibilityLabel("确认删除")
                 }
-                .padding(.top, 2)
             }
-            .padding(16)
-            .glassEffect(.regular, in: .rect(cornerRadius: 26))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 18)
+            .background(EditorPalette.panel)
+            .overlay {
+                Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 14)
         }
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .zIndex(4)

@@ -28,7 +28,7 @@ struct VideoEditorView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 topBar
                 previewArea
                 bottomStudio
@@ -80,29 +80,23 @@ struct VideoEditorView: View {
     // MARK: - Top bar
 
     private var topBar: some View {
-        HStack(spacing: 6) {
-            GlassIconButton(systemName: "xmark", size: 42) {
+        HStack(spacing: 0) {
+            flatIconButton(systemName: "xmark", label: "关闭", identifier: "video-close") {
                 model.pausePlayback()
                 dismiss()
             }
-            .accessibilityLabel("关闭")
-            .accessibilityIdentifier("video-close")
 
-            GlassIconButton(systemName: "arrow.uturn.backward", size: 42) {
+            flatIconButton(systemName: "arrow.uturn.backward", label: "撤销", identifier: "video-undo") {
                 model.undo()
             }
-            .opacity(model.canUndo ? 1 : 0.35)
+            .opacity(model.canUndo ? 1 : 0.3)
             .disabled(!model.canUndo)
-            .accessibilityLabel("撤销")
-            .accessibilityIdentifier("video-undo")
 
-            GlassIconButton(systemName: "arrow.uturn.forward", size: 42) {
+            flatIconButton(systemName: "arrow.uturn.forward", label: "重做", identifier: "video-redo") {
                 model.redo()
             }
-            .opacity(model.canRedo ? 1 : 0.35)
+            .opacity(model.canRedo ? 1 : 0.3)
             .disabled(!model.canRedo)
-            .accessibilityLabel("重做")
-            .accessibilityIdentifier("video-redo")
 
             Spacer(minLength: 2)
 
@@ -112,19 +106,20 @@ struct VideoEditorView: View {
                 }
             } label: {
                 Text(model.showsOriginal ? "原片" : "对比")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(model.showsOriginal ? Color.black : Color.white)
-                    .padding(.horizontal, 12)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(model.showsOriginal ? EditorPalette.yellow : Color.white.opacity(0.86))
+                    .padding(.horizontal, 10)
                     .frame(height: 36)
-                    .contentShape(.capsule)
+                    .overlay(alignment: .bottom) {
+                        if model.showsOriginal {
+                            Rectangle().fill(EditorPalette.yellow).frame(width: 18, height: 2)
+                        }
+                    }
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(
-                model.showsOriginal ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                in: .capsule
-            )
             .disabled(!model.recipe.hasColorEdits)
-            .opacity(model.recipe.hasColorEdits ? 1 : 0.45)
+            .opacity(model.recipe.hasColorEdits ? 1 : 0.35)
             .accessibilityLabel("对比原片")
             .accessibilityIdentifier("video-compare")
 
@@ -141,39 +136,54 @@ struct VideoEditorView: View {
                             .font(.system(size: 12, weight: .bold))
                     }
                     Text(model.isExporting ? "导出中" : "导出")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: .bold))
                 }
                 .foregroundStyle(.black)
                 .padding(.horizontal, 14)
-                .frame(height: 38)
-                .contentShape(.capsule)
+                .frame(height: 36)
+                .background(EditorPalette.yellow)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
             .disabled(model.isLoading || model.isExporting || model.errorMessage != nil && model.player == nil)
+            .padding(.horizontal, 10)
             .accessibilityLabel(model.isExporting ? "正在导出视频" : "导出视频到相册")
             .accessibilityIdentifier("video-export")
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
+        .frame(height: 48)
+        .background(EditorPalette.dock)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
+    }
+
+    private func flatIconButton(
+        systemName: String,
+        label: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .frame(width: 42, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 
     // MARK: - Preview
 
     private var previewArea: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(white: 0.11), Color(white: 0.04)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+            Color(white: 0.035)
 
             if let player = model.player {
                 PlayerLayerView(player: player)
-                    .clipShape(.rect(cornerRadius: 20))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.isLoading {
                 ProgressView()
                     .controlSize(.large)
@@ -231,11 +241,14 @@ struct VideoEditorView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 } else if let status = model.statusMessage {
                     Text(status)
-                        .font(.footnote.weight(.semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .glassEffect(.regular, in: .capsule)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Color.black.opacity(0.82))
+                        .overlay {
+                            Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+                        }
                         .transition(.opacity)
                 }
                 Spacer(minLength: 0)
@@ -252,13 +265,13 @@ struct VideoEditorView: View {
                         model.togglePlayback()
                     } label: {
                         Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.black)
-                            .frame(width: 36, height: 36)
-                            .contentShape(Circle())
+                            .frame(width: 34, height: 34)
+                            .background(EditorPalette.yellow)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.tint(.yellow).interactive(), in: .circle)
                     .accessibilityLabel(model.isPlaying ? "暂停视频" : "播放视频")
                     .accessibilityIdentifier("video-play")
 
@@ -271,11 +284,11 @@ struct VideoEditorView: View {
 
                     if model.isTrimmed {
                         Text("裁剪 \(formatTime(model.trimmedDuration))")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.yellow)
-                            .padding(.horizontal, 8)
-                            .frame(height: 24)
-                            .glassEffect(.regular, in: .capsule)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(EditorPalette.yellow)
+                            .padding(.horizontal, 7)
+                            .frame(height: 22)
+                            .background(EditorPalette.yellow.opacity(0.12))
                     }
                 }
                 .padding(.horizontal, 12)
@@ -286,18 +299,20 @@ struct VideoEditorView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 10)
+        .clipped()
         .contentShape(.rect)
     }
 
     private func statusBadge(_ text: String, tint: Color) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .font(.system(size: 10, weight: .bold))
             .foregroundStyle(tint)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(.black.opacity(0.45), in: .capsule)
-            .overlay(Capsule().stroke(tint.opacity(0.35), lineWidth: 0.7))
+            .padding(.horizontal, 7)
+            .frame(height: 22)
+            .background(Color.black.opacity(0.72))
+            .overlay {
+                Rectangle().stroke(tint.opacity(0.45), lineWidth: 0.5)
+            }
     }
 
     private var timelineBar: some View {
@@ -308,16 +323,16 @@ struct VideoEditorView: View {
             let endRatio = min(max(model.trimEnd / total, 0), 1)
             let playRatio = min(max(model.currentTime / total, 0), 1)
             ZStack(alignment: .leading) {
-                Capsule()
+                Rectangle()
                     .fill(.white.opacity(0.18))
-                    .frame(height: 5)
-                Capsule()
-                    .fill(Color.yellow.opacity(0.45))
-                    .frame(width: max((endRatio - startRatio) * width, 2), height: 5)
+                    .frame(height: 3)
+                Rectangle()
+                    .fill(EditorPalette.yellow.opacity(0.48))
+                    .frame(width: max((endRatio - startRatio) * width, 2), height: 3)
                     .offset(x: startRatio * width)
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(.white)
-                    .frame(width: 2.5, height: 13)
+                Rectangle()
+                    .fill(EditorPalette.yellow)
+                    .frame(width: 2, height: 14)
                     .offset(x: max(min(playRatio * width - 1, width - 2), 0))
             }
             .frame(height: 16, alignment: .center)
@@ -328,7 +343,7 @@ struct VideoEditorView: View {
     // MARK: - Bottom studio
 
     private var bottomStudio: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             tabBar
 
             Group {
@@ -343,65 +358,73 @@ struct VideoEditorView: View {
                     trimPanel
                 }
             }
-            .padding(12)
-            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            .frame(height: 228, alignment: .topLeading)
+            .background(EditorPalette.panel)
             .transition(.opacity)
             .disabled(model.isExporting)
-            .opacity(model.isExporting ? 0.6 : 1)
+            .opacity(model.isExporting ? 0.55 : 1)
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 4)
+        .background(EditorPalette.panel.ignoresSafeArea(edges: .bottom))
     }
 
     private var tabBar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(VideoEditorTab.allCases) { tab in
                 let isSelected = model.activeTab == tab
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) {
+                    withAnimation(.snappy(duration: 0.18)) {
                         model.activeTab = tab
                     }
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: tab.symbol)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
+                            .frame(height: 20)
                         Text(tab.title)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
                             .lineLimit(1)
                     }
-                    .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.9))
+                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.55))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 46)
-                    .contentShape(.rect(cornerRadius: 14))
+                    .frame(height: 50)
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(isSelected ? EditorPalette.yellow : Color.clear)
+                            .frame(width: 28, height: 2)
+                    }
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(
-                    isSelected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                    in: .rect(cornerRadius: 14)
-                )
                 .accessibilityLabel(tab.title)
                 .accessibilityIdentifier("video-tab-\(tab.rawValue)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 2)
+        .frame(height: 50)
+        .background(EditorPalette.dock)
+        .overlay(alignment: .top) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
     }
 
     // MARK: - LOG panel
 
     private var logPanel: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 8) {
             HStack(spacing: 6) {
-                Label("LOG 还原", systemImage: "waveform.path.ecg.rectangle")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.82))
+                Text("LOG 还原")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.88))
                 if let profile = model.recipe.logProfile {
                     Text("\(profile.gamut) → Rec.709")
                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.yellow.opacity(0.95))
-                        .padding(.horizontal, 6)
+                        .foregroundStyle(EditorPalette.yellow)
+                        .padding(.horizontal, 5)
                         .frame(height: 18)
-                        .background(.yellow.opacity(0.14), in: .capsule)
+                        .background(EditorPalette.yellow.opacity(0.12))
                 }
                 Spacer(minLength: 0)
                 if model.recipe.hasLogConversion || model.recipe.hasLUT {
@@ -409,18 +432,16 @@ struct VideoEditorView: View {
                         model.resetLUTAndLog()
                     } label: {
                         Text("重置")
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.yellow)
-                            .padding(.horizontal, 9)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(EditorPalette.yellow)
                             .frame(height: 26)
-                            .contentShape(.capsule)
+                            .padding(.horizontal, 4)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
                     .accessibilityLabel("重置 LOG 与 LUT")
                 }
             }
-            .padding(.horizontal, 2)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -438,58 +459,53 @@ struct VideoEditorView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 2)
                 .padding(.vertical, 1)
             }
 
             if let profile = model.recipe.logProfile {
                 Text("\(profile.title) · \(profile.deviceHint)")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.58))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 2)
 
-                HStack(spacing: 6) {
-                    ForEach(LOGTool.allCases) { tool in
-                        let selected = model.selectedLOGTool == tool
-                        Button {
-                            withAnimation(.snappy(duration: 0.2)) {
-                                model.selectedLOGTool = tool
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(LOGTool.allCases) { tool in
+                            let selected = model.selectedLOGTool == tool
+                            Button {
+                                withAnimation(.snappy(duration: 0.18)) {
+                                    model.selectedLOGTool = tool
+                                }
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Image(systemName: tool.symbol)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                    Text(tool.shortTitle)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                    Text(tool.displayValue(tool.value(in: model.recipe)))
+                                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                        .opacity(0.82)
+                                }
+                                .foregroundStyle(selected ? Color.black : Color.white.opacity(0.82))
+                                .padding(.horizontal, 8)
+                                .frame(height: 28)
+                                .background(selected ? EditorPalette.yellow : Color.white.opacity(0.07))
+                                .contentShape(.rect)
                             }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: tool.symbol)
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text(tool.shortTitle)
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                Text(tool.displayValue(tool.value(in: model.recipe)))
-                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                    .opacity(0.8)
-                            }
-                            .foregroundStyle(selected ? Color.black : Color.white.opacity(0.86))
-                            .padding(.horizontal, 8)
-                            .frame(height: 28)
-                            .contentShape(.capsule)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("LOG \(tool.title)")
                         }
-                        .buttonStyle(.plain)
-                        .glassEffect(
-                            selected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                            in: .capsule
-                        )
-                        .accessibilityLabel("LOG \(tool.title)")
                     }
                 }
-                .padding(.horizontal, 2)
 
                 logSliderRow
             } else {
                 Text("选择相机 Log 曲线，先将灰平画面还原为 Rec.709，再叠加 LUT 与主调色")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.52))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 2)
                     .frame(height: 30)
             }
         }
@@ -498,29 +514,31 @@ struct VideoEditorView: View {
 
     private func logChip(title: String, subtitle: String, selected: Bool, identifier: String, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.snappy(duration: 0.2)) {
+            withAnimation(.snappy(duration: 0.18)) {
                 action()
             }
         } label: {
             VStack(spacing: 0) {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
                 Text(subtitle)
                     .font(.system(size: 8, weight: .medium))
                     .opacity(0.72)
                     .lineLimit(1)
             }
-            .foregroundStyle(selected ? Color.black : Color.white.opacity(0.86))
+            .foregroundStyle(selected ? Color.black : Color.white.opacity(0.82))
             .padding(.horizontal, 10)
-            .frame(height: 34)
-            .contentShape(.rect(cornerRadius: 11))
+            .frame(height: 36)
+            .background(selected ? EditorPalette.yellow : Color.white.opacity(0.07))
+            .overlay(alignment: .bottom) {
+                if selected {
+                    Rectangle().fill(Color.black.opacity(0.35)).frame(height: 2)
+                }
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(
-            selected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: 11)
-        )
         .accessibilityLabel("LOG \(title)")
         .accessibilityIdentifier(identifier)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -565,29 +583,28 @@ struct VideoEditorView: View {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.75))
-                    .frame(width: 26, height: 26)
-                    .contentShape(Circle())
+                    .frame(width: 28, height: 28)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .opacity(abs(model.selectedLOGValue - model.selectedLOGTool.neutralValue) > 0.0001 ? 1 : 0.3)
             .disabled(abs(model.selectedLOGValue - model.selectedLOGTool.neutralValue) <= 0.0001)
             .accessibilityLabel("重置 LOG \(model.selectedLOGTool.title)")
         }
-        .padding(.horizontal, 2)
     }
 
     // MARK: - LUT panel
 
     private var lutPanel: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 9) {
             HStack(spacing: 6) {
-                Label("创意 LUT", systemImage: "cube.transparent")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.82))
+                Text("创意 LUT")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.88))
                 if let item = model.selectedLUTItem {
                     Text(item.title)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.yellow)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(EditorPalette.yellow)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -595,21 +612,19 @@ struct VideoEditorView: View {
                     showsImporter = true
                 } label: {
                     Label("导入 .cube", systemImage: "plus")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.92))
-                        .padding(.horizontal, 9)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(EditorPalette.yellow)
                         .frame(height: 26)
-                        .contentShape(.capsule)
+                        .padding(.horizontal, 4)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
                 .accessibilityIdentifier("video-lut-import")
                 .accessibilityLabel("导入 LUT")
             }
-            .padding(.horizontal, 2)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: 9) {
                     lutThumbnail(
                         id: nil,
                         title: "原片",
@@ -629,15 +644,14 @@ struct VideoEditorView: View {
                         )
                     }
                 }
-                .padding(.horizontal, 2)
                 .padding(.vertical, 2)
             }
 
             if model.recipe.lutID != nil, let item = model.selectedLUTItem {
                 HStack(spacing: 8) {
                     Text("强度")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.68))
                         .frame(width: 30, alignment: .leading)
 
                     Slider(
@@ -654,7 +668,7 @@ struct VideoEditorView: View {
                             }
                         }
                     )
-                    .tint(.yellow)
+                    .tint(EditorPalette.yellow)
                     .controlSize(.small)
                     .accessibilityLabel("LUT 强度")
                     .accessibilityIdentifier("video-lut-intensity")
@@ -670,24 +684,22 @@ struct VideoEditorView: View {
                             model.deleteImportedLUT(importedID)
                         } label: {
                             Image(systemName: "trash")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.red.opacity(0.9))
-                                .frame(width: 26, height: 26)
-                                .contentShape(Circle())
+                                .frame(width: 28, height: 28)
+                                .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("移除导入的 LUT")
                         .accessibilityIdentifier("video-lut-delete-imported")
                     }
                 }
-                .padding(.horizontal, 2)
             } else {
                 Text("点选 LUT 即可实时预览，选中后可调强度；支持导入标准 .cube 文件")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.52))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 2)
                     .frame(height: 30)
             }
         }
@@ -733,29 +745,29 @@ struct VideoEditorView: View {
                         )
                     }
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 13)
-                            .stroke(Color.yellow, lineWidth: 2.5)
+                        Rectangle()
+                            .stroke(EditorPalette.yellow, lineWidth: 2.5)
                     }
                 }
                 .frame(width: 58, height: 58)
-                .clipShape(.rect(cornerRadius: 13))
                 .overlay(alignment: .topLeading) {
                     if isImported {
                         Text("导入")
-                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(.black)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 2)
-                            .background(.white.opacity(0.88), in: .capsule)
+                            .background(.white.opacity(0.9))
                             .padding(3)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.yellow)
-                            .background(Circle().fill(.black.opacity(0.55)).padding(2))
+                        Text("✓")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundStyle(.black)
+                            .frame(width: 16, height: 16)
+                            .background(EditorPalette.yellow)
                             .padding(3)
                     }
                 }
@@ -777,43 +789,43 @@ struct VideoEditorView: View {
     // MARK: - Grade panel
 
     private var gradePanel: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 2) {
                     ForEach(VideoGradeTool.allCases) { tool in
                         let selected = model.selectedGradeTool == tool
                         Button {
-                            withAnimation(.snappy(duration: 0.2)) {
+                            withAnimation(.snappy(duration: 0.18)) {
                                 model.selectedGradeTool = tool
                             }
                         } label: {
-                            VStack(spacing: 3) {
+                            HStack(spacing: 4) {
                                 Image(systemName: tool.symbol)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: 11, weight: .semibold))
                                 Text(tool.shortTitle)
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 11.5, weight: selected ? .bold : .medium))
                                     .lineLimit(1)
                             }
-                            .foregroundStyle(selected ? Color.black : Color.white.opacity(0.86))
-                            .frame(width: 56, height: 46)
-                            .contentShape(.rect(cornerRadius: 13))
+                            .foregroundStyle(selected ? EditorPalette.yellow : Color.white.opacity(0.58))
+                            .padding(.horizontal, 9)
+                            .frame(height: 38)
+                            .overlay(alignment: .bottom) {
+                                if selected {
+                                    Rectangle().fill(EditorPalette.yellow).frame(width: 20, height: 2)
+                                }
+                            }
+                            .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .glassEffect(
-                            selected ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                            in: .rect(cornerRadius: 13)
-                        )
                         .accessibilityLabel(tool.title)
                     }
                 }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 1)
             }
 
             HStack(spacing: 8) {
                 Text(model.selectedGradeTool.title)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.78))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.72))
                     .frame(width: 44, alignment: .leading)
                     .lineLimit(1)
 
@@ -831,7 +843,7 @@ struct VideoEditorView: View {
                         }
                     }
                 )
-                .tint(.yellow)
+                .tint(EditorPalette.yellow)
                 .controlSize(.small)
                 .accessibilityLabel(model.selectedGradeTool.title)
                 .accessibilityIdentifier("video-grade-slider")
@@ -846,47 +858,44 @@ struct VideoEditorView: View {
                     model.resetGradeTool()
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .frame(width: 28, height: 28)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .opacity(abs(model.selectedGradeValue - model.selectedGradeTool.neutralValue) > 0.0001 ? 1 : 0.3)
                 .disabled(abs(model.selectedGradeValue - model.selectedGradeTool.neutralValue) <= 0.0001)
                 .accessibilityLabel("重置\(model.selectedGradeTool.title)")
             }
-            .padding(.horizontal, 2)
 
             Text("主调色位于 LOG 还原之后、创意 LUT 之前；参数与照片编辑器保持一致")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.5))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.46))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 2)
         }
     }
 
     // MARK: - Trim panel
 
     private var trimPanel: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 9) {
             HStack(spacing: 6) {
-                Label("裁剪范围", systemImage: "scissors")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.82))
+                Text("裁剪范围")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.88))
                 Spacer(minLength: 0)
                 Text("\(formatTime(model.recipe.trimStart)) – \(formatTime(model.trimEnd))")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.yellow.opacity(0.95))
+                    .foregroundStyle(EditorPalette.yellow)
                     .monospacedDigit()
             }
-            .padding(.horizontal, 2)
 
             HStack(spacing: 8) {
                 Text("起点")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.76))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.68))
                     .frame(width: 30, alignment: .leading)
                 Slider(
                     value: Binding(
@@ -912,12 +921,11 @@ struct VideoEditorView: View {
                     .monospacedDigit()
                     .frame(width: 50, alignment: .trailing)
             }
-            .padding(.horizontal, 2)
 
             HStack(spacing: 8) {
                 Text("终点")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.76))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.68))
                     .frame(width: 30, alignment: .leading)
                 Slider(
                     value: Binding(
@@ -943,24 +951,20 @@ struct VideoEditorView: View {
                     .monospacedDigit()
                     .frame(width: 50, alignment: .trailing)
             }
-            .padding(.horizontal, 2)
 
             HStack(spacing: 8) {
                 Button {
                     model.toggleMute()
                 } label: {
                     Label(model.recipe.isMuted ? "已静音" : "保留原声", systemImage: model.recipe.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(model.recipe.isMuted ? Color.black : Color.white.opacity(0.88))
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .contentShape(.capsule)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(model.recipe.isMuted ? Color.black : Color.white.opacity(0.86))
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(model.recipe.isMuted ? EditorPalette.yellow : Color.white.opacity(0.07))
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(
-                    model.recipe.isMuted ? .regular.tint(.yellow).interactive() : .regular.interactive(),
-                    in: .capsule
-                )
                 .accessibilityLabel(model.recipe.isMuted ? "取消静音" : "静音导出")
                 .accessibilityIdentifier("video-mute")
 
@@ -968,14 +972,14 @@ struct VideoEditorView: View {
                     model.resetTrim()
                 } label: {
                     Label("重置裁剪", systemImage: "arrow.counterclockwise")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(model.isTrimmed ? Color.white.opacity(0.9) : Color.white.opacity(0.35))
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .contentShape(.capsule)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(model.isTrimmed ? Color.white.opacity(0.86) : Color.white.opacity(0.28))
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background(Color.white.opacity(0.07))
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
                 .disabled(!model.isTrimmed)
                 .accessibilityLabel("重置裁剪")
 
@@ -983,10 +987,9 @@ struct VideoEditorView: View {
 
                 Text("成片 \(formatTime(model.trimmedDuration))")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.74))
+                    .foregroundStyle(.white.opacity(0.68))
                     .monospacedDigit()
             }
-            .padding(.horizontal, 2)
         }
     }
 

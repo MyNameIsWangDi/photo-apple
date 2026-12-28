@@ -183,9 +183,9 @@ struct CollageSheet: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.04, green: 0.04, blue: 0.048).ignoresSafeArea()
+            Color.black.ignoresSafeArea()
 
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 topBar
 
                 if let error = model.errorMessage {
@@ -198,35 +198,39 @@ struct CollageSheet: View {
                         model.errorMessage = nil
                     }
                     .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
                 previewArea
-                    .padding(.horizontal, 16)
                     .frame(maxHeight: .infinity)
                     .layoutPriority(1)
 
                 stylePanel
-                    .padding(.horizontal, 12)
 
                 saveButton
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 6)
             }
         }
         .preferredColorScheme(.dark)
         .animation(.snappy(duration: 0.24), value: model.errorMessage)
         .overlay(alignment: .bottom) {
             if let toast = model.toastMessage {
-                Label(toast, systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.black.opacity(0.78), in: .capsule)
-                    .overlay(Capsule().stroke(.white.opacity(0.12), lineWidth: 1))
-                    .padding(.bottom, 72)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                HStack(spacing: 7) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(EditorPalette.yellow)
+                    Text(toast)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 38)
+                .background(Color.black.opacity(0.9))
+                .overlay {
+                    Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+                }
+                .padding(.bottom, 72)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .onChange(of: model.toastMessage) { _, newValue in
@@ -261,35 +265,31 @@ struct CollageSheet: View {
     // MARK: - Top bar
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .contentShape(Circle())
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .frame(width: 44, height: 48)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("关闭")
             .accessibilityIdentifier("collage-close")
 
-            Spacer(minLength: 4)
-
             VStack(spacing: 1) {
                 Text("拼图")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
                 Text("\(model.template.title) · \(model.template.subtitle) · 已选 \(model.assets.count) 张")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
             }
-
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity)
 
             Button {
                 withAnimation(.snappy(duration: 0.2)) {
@@ -297,37 +297,34 @@ struct CollageSheet: View {
                 }
             } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.86))
-                    .frame(width: 42, height: 42)
-                    .contentShape(Circle())
+                    .frame(width: 44, height: 48)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("重置拼图样式")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .padding(.horizontal, 4)
+        .frame(height: 48)
+        .background(EditorPalette.dock)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
     }
 
     // MARK: - Preview
 
     private var previewArea: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color.white.opacity(0.055))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(.white.opacity(0.07), lineWidth: 1)
-                )
+            Color(white: 0.035)
+                .ignoresSafeArea(edges: .horizontal)
 
             if let preview = model.previewImage {
                 Image(uiImage: preview)
                     .resizable()
                     .scaledToFit()
-                    .clipShape(.rect(cornerRadius: 8))
-                    .shadow(color: .black.opacity(0.5), radius: 16, x: 0, y: 8)
-                    .padding(12)
+                    .padding(16)
                     .transition(.opacity)
             } else {
                 VStack(spacing: 10) {
@@ -340,13 +337,14 @@ struct CollageSheet: View {
 
             if model.isRendering, model.previewImage != nil {
                 ProgressView()
-                    .tint(.white)
+                    .tint(EditorPalette.yellow)
                     .padding(10)
-                    .background(.black.opacity(0.45), in: .circle)
+                    .background(Color.black.opacity(0.72))
             }
         }
         .frame(maxWidth: .infinity)
         .frame(minHeight: 220)
+        .clipped()
         .animation(.easeInOut(duration: 0.18), value: model.previewImage)
     }
 
@@ -386,8 +384,12 @@ struct CollageSheet: View {
                 display: "\(Int((model.style.cornerScale * 100).rounded()))%"
             )
         }
-        .padding(12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(EditorPalette.panel)
+        .overlay(alignment: .top) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
     }
 
     private var templatePicker: some View {
@@ -416,24 +418,22 @@ struct CollageSheet: View {
                 Image(systemName: symbol(for: template))
                     .font(.system(size: 15, weight: .semibold))
                 Text(template.title)
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10.5, weight: .semibold))
                     .lineLimit(1)
                 Text(template.subtitle)
-                    .font(.system(size: 8, weight: .medium, design: .rounded))
+                    .font(.system(size: 8, weight: .medium))
                     .opacity(isSelected ? 0.62 : 0.48)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
             }
-            .foregroundStyle(isSelected ? Color.black : Color.white.opacity(isEnabled ? 0.9 : 0.3))
-            .frame(width: 92, height: 66)
-            .background(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(isSelected ? Color.yellow : Color.white.opacity(isEnabled ? 0.075 : 0.035))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .stroke(isSelected ? Color.clear : Color.white.opacity(0.06), lineWidth: 1)
-            )
+            .foregroundStyle(isSelected ? Color.black : Color.white.opacity(isEnabled ? 0.88 : 0.3))
+            .frame(width: 84, height: 64)
+            .background(isSelected ? EditorPalette.yellow : Color.white.opacity(isEnabled ? 0.07 : 0.035))
+            .overlay(alignment: .bottom) {
+                if isSelected {
+                    Rectangle().fill(Color.black.opacity(0.35)).frame(height: 2)
+                }
+            }
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
@@ -499,11 +499,11 @@ struct CollageSheet: View {
     ) -> some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.72))
-                .frame(width: 30, alignment: .leading)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.68))
+                .frame(width: 32, alignment: .leading)
             Slider(value: value, in: range)
-                .tint(.yellow)
+                .tint(EditorPalette.yellow)
                 .controlSize(.small)
                 .accessibilityLabel(title)
             Text(display)
@@ -527,16 +527,17 @@ struct CollageSheet: View {
                         .font(.system(size: 14, weight: .semibold))
                 }
                 Text(model.isSaving ? "正在保存…" : "保存到图库")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .bold))
             }
             .foregroundStyle(.black)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
-            .background(Color.yellow, in: .rect(cornerRadius: 16))
+            .background(EditorPalette.yellow)
         }
         .buttonStyle(.plain)
         .disabled(model.previewImage == nil || model.isSaving || model.isRendering)
         .opacity(model.previewImage == nil || model.isRendering ? 0.45 : 1)
         .accessibilityLabel("保存拼图到图库")
+        .background(EditorPalette.yellow.ignoresSafeArea(edges: .bottom))
     }
 }

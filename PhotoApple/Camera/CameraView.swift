@@ -146,9 +146,12 @@ struct CameraView: View {
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(accent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .glassEffect(.regular, in: .capsule)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Color.black.opacity(0.78))
+                        .overlay {
+                            Rectangle().stroke(accent.opacity(0.4), lineWidth: 0.5)
+                        }
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 14)
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -157,11 +160,14 @@ struct CameraView: View {
 
                 if model.isFocusExposureLocked {
                     Label("AE/AF 已锁定", systemImage: "lock.fill")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(accent)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .glassEffect(.regular, in: .capsule)
+                        .frame(height: 28)
+                        .background(Color.black.opacity(0.78))
+                        .overlay {
+                            Rectangle().stroke(accent.opacity(0.4), lineWidth: 0.5)
+                        }
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 14)
                         .transition(.opacity)
@@ -222,24 +228,24 @@ struct CameraView: View {
     }
 
     private var viewfinderSideControls: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Button {
-                withAnimation(.snappy(duration: 0.25)) {
+                withAnimation(.snappy(duration: 0.22)) {
                     model.mode = model.mode == .pro ? .photo : .pro
                 }
                 Haptics.selection()
             } label: {
                 Text("M")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
-                    .foregroundStyle(model.mode == .pro ? Color.black : Color.white)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Circle())
+                    .font(.system(size: 14, weight: .heavy))
+                    .foregroundStyle(model.mode == .pro ? Color.black : Color.white.opacity(0.9))
+                    .frame(width: 36, height: 36)
+                    .background(model.mode == .pro ? accent : Color.black.opacity(0.55))
+                    .overlay {
+                        Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+                    }
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(
-                model.mode == .pro ? .regular.tint(accent).interactive() : .regular.interactive(),
-                in: .circle
-            )
             .accessibilityLabel("专业模式")
 
             Button {
@@ -247,16 +253,16 @@ struct CameraView: View {
                 Haptics.selection()
             } label: {
                 Image(systemName: "circle.grid.3x3.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(showGrid ? Color.black : Color.white)
-                    .frame(width: 38, height: 38)
-                    .contentShape(Circle())
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(showGrid ? Color.black : Color.white.opacity(0.9))
+                    .frame(width: 36, height: 36)
+                    .background(showGrid ? accent : Color.black.opacity(0.55))
+                    .overlay {
+                        Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+                    }
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(
-                showGrid ? .regular.tint(accent).interactive() : .regular.interactive(),
-                in: .circle
-            )
             .accessibilityLabel("构图网格")
         }
     }
@@ -394,16 +400,17 @@ struct CameraView: View {
         VStack(spacing: 7) {
             ZStack {
                 HStack {
-                    GlassIconButton(
-                        systemName: "safari",
-                        size: 44,
-                        tint: accent,
-                        isActive: showLevel,
-                        action: {
-                            showLevel.toggle()
-                            Haptics.selection()
-                        }
-                    )
+                    Button {
+                        showLevel.toggle()
+                        Haptics.selection()
+                    } label: {
+                        Image(systemName: "safari")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(showLevel ? accent : Color.white.opacity(0.9))
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("水平仪")
 
                     Spacer()
@@ -421,17 +428,16 @@ struct CameraView: View {
                         Haptics.selection()
                     } label: {
                         Image(systemName: showsToolsTray ? "xmark" : "plus")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 66, height: 40)
-                            .contentShape(.capsule)
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundStyle(showsToolsTray ? accent : Color.white.opacity(0.92))
+                            .frame(width: 48, height: 44)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .background(.white, in: Capsule(style: .continuous))
                     .accessibilityLabel(showsToolsTray ? "收起拍摄工具" : "拍摄工具")
                     .accessibilityIdentifier("camera-tools-toggle")
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 12)
             }
             .frame(height: 44)
 
@@ -564,16 +570,19 @@ struct CameraView: View {
                             .frame(width: 6, height: 6)
                     }
                 }
-                .foregroundStyle(model.isLogVideoEnabled ? Color.black : Color.white)
+                .foregroundStyle(model.isLogVideoEnabled ? Color.black : Color.white.opacity(0.9))
                 .padding(.horizontal, 14)
                 .frame(height: 42)
-                .contentShape(.capsule)
+                .background(model.isLogVideoEnabled ? accent : Color.white.opacity(0.08))
+                .overlay {
+                    Rectangle().stroke(
+                        model.isLogVideoEnabled ? accent.opacity(0.9) : Color.white.opacity(0.1),
+                        lineWidth: 0.6
+                    )
+                }
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .glassEffect(
-                model.isLogVideoEnabled ? .regular.tint(accent).interactive() : .regular.interactive(),
-                in: .capsule
-            )
             .accessibilityLabel("Apple Log 录制")
             .accessibilityIdentifier("camera-log-toggle")
 
@@ -591,28 +600,31 @@ struct CameraView: View {
 
     private var pageIndicators: some View {
         HStack(spacing: 4) {
-            Capsule()
-                .fill(.white.opacity(model.mode == .video ? 0.3 : 0.9))
-                .frame(width: 18, height: 4)
-            Capsule()
-                .fill(.white.opacity(model.mode == .video ? 0.9 : 0.3))
-                .frame(width: 18, height: 4)
+            Rectangle()
+                .fill(.white.opacity(model.mode == .video ? 0.25 : 0.88))
+                .frame(width: 16, height: 3)
+            Rectangle()
+                .fill(.white.opacity(model.mode == .video ? 0.88 : 0.25))
+                .frame(width: 16, height: 3)
         }
     }
 
     private var recordingIndicator: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Circle()
                 .fill(.red)
-                .frame(width: 8, height: 8)
+                .frame(width: 7, height: 7)
             Text(model.recordingTimeText)
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.white)
                 .monospacedDigit()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .background(Color.black.opacity(0.78))
+        .overlay {
+            Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+        }
     }
 
     // MARK: - Pro strip（专业参数圆钮行）
@@ -1086,12 +1098,12 @@ struct CameraView: View {
     // MARK: - Mode strip（页面内联模式切换）
 
     private var modeStrip: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(CaptureMode.allCases) { mode in
                 let isSelected = model.mode == mode
                 Button {
                     guard !model.isRecording && model.countdown == 0 else { return }
-                    withAnimation(.snappy(duration: 0.26)) {
+                    withAnimation(.snappy(duration: 0.22)) {
                         model.mode = mode
                         if mode != .pro {
                             showsToolsTray = false
@@ -1100,15 +1112,18 @@ struct CameraView: View {
                     Haptics.selection()
                 } label: {
                     Text(mode.title)
-                        .font(.system(size: 12, weight: isSelected ? .bold : .medium, design: .rounded))
-                        .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.82))
-                        .frame(width: 56, height: 30)
-                        .background {
+                        .font(.system(size: 13, weight: isSelected ? .bold : .medium))
+                        .foregroundStyle(isSelected ? Color(red: 1.0, green: 0.84, blue: 0.04) : Color.white.opacity(0.52))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .overlay(alignment: .bottom) {
                             if isSelected {
-                                Capsule(style: .continuous).fill(Color.yellow)
+                                Rectangle()
+                                    .fill(Color(red: 1.0, green: 0.84, blue: 0.04))
+                                    .frame(width: 24, height: 2)
                             }
                         }
-                        .contentShape(Capsule())
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .disabled(model.isRecording || model.countdown > 0)
@@ -1117,9 +1132,12 @@ struct CameraView: View {
                 .accessibilityIdentifier("camera-mode-\(mode.rawValue)")
             }
         }
-        .padding(4)
-        .glassEffect(.regular, in: .capsule)
-        .padding(.bottom, 4)
+        .frame(height: 36)
+        .background(EditorPalette.dock)
+        .overlay(alignment: .top) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
+        .padding(.bottom, 2)
     }
 
     // MARK: - Inline tools tray（页面内联工具托盘，替代底部弹窗）
@@ -1127,8 +1145,8 @@ struct CameraView: View {
     private var inlineToolsTray: some View {
         VStack(spacing: 10) {
             HStack {
-                Label("拍摄工具", systemImage: "camera")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                Text("拍摄工具")
+                    .font(.system(size: 12.5, weight: .bold))
                     .foregroundStyle(.white.opacity(0.86))
                 Spacer()
                 Button {
@@ -1137,11 +1155,11 @@ struct CameraView: View {
                     }
                 } label: {
                     Text("收起")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.86))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(.white.opacity(0.1), in: .capsule)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(EditorPalette.yellow)
+                        .frame(height: 28)
+                        .padding(.horizontal, 4)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("收起拍摄工具")
@@ -1202,10 +1220,12 @@ struct CameraView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
-        .padding(.horizontal, 14)
+        .background(EditorPalette.panel)
+        .overlay(alignment: .top) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
     }
 
     private func cameraToolButton(
@@ -1265,22 +1285,28 @@ struct CameraView: View {
             Haptics.selection()
         } label: {
             Image(systemName: "camera")
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 50, height: 50)
-                .contentShape(Circle())
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white.opacity(showsToolsTray ? 1 : 0.9))
+                .frame(width: 48, height: 48)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("拍摄工具")
         .accessibilityIdentifier("camera-tools-button")
     }
 
     private var flipButton: some View {
-        GlassIconButton(systemName: "camera.rotate", size: 50) {
+        Button {
             model.switchCamera()
             Haptics.selection()
+        } label: {
+            Image(systemName: "camera.rotate")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 48, height: 48)
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("切换镜头")
     }
 
@@ -1297,12 +1323,15 @@ struct CameraView: View {
                         .foregroundStyle(.white.opacity(0.9))
                 }
             }
-            .frame(width: 52, height: 52)
-            .clipShape(Circle())
-            .contentShape(Circle())
+            .frame(width: 48, height: 48)
+            .background(Color.white.opacity(0.06))
+            .clipShape(.rect)
+            .overlay {
+                Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("打开图库")
     }
 
@@ -1381,7 +1410,7 @@ struct ZoomWheelView: View {
     @State private var lastDetent: Int?
 
     private let accent = Color(red: 1.0, green: 0.58, blue: 0.0)
-    private let wheelSize = CGSize(width: 256, height: 62)
+    private let wheelSize = CGSize(width: 256, height: 58)
     /// 每 1/16 个倍频程一根刻度线。
     private let tickStep = 0.0625
 
@@ -1389,10 +1418,10 @@ struct ZoomWheelView: View {
         ZStack {
             tickCanvas
 
-            // 中心橙色指针线（读数胶囊上下露出）
-            Capsule()
+            // 中心橙色指针线（读数块上下露出）
+            Rectangle()
                 .fill(accent)
-                .frame(width: 2, height: wheelSize.height - 14)
+                .frame(width: 2, height: wheelSize.height - 12)
                 .allowsHitTesting(false)
 
             presetLabels
@@ -1403,28 +1432,17 @@ struct ZoomWheelView: View {
                 .monospacedDigit()
                 .foregroundStyle(.black)
                 .contentTransition(.numericText())
-                .frame(width: 66, height: 30)
-                .background(accent, in: Capsule(style: .continuous))
-                .overlay {
-                    Capsule(style: .continuous)
-                        .stroke(.white.opacity(0.25), lineWidth: 0.6)
-                }
-                .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                .frame(width: 64, height: 30)
+                .background(accent)
                 .allowsHitTesting(false)
         }
         .frame(width: wheelSize.width, height: wheelSize.height)
-        .background {
-            ZStack {
-                Capsule(style: .continuous).fill(.ultraThinMaterial)
-                Capsule(style: .continuous).fill(Color.black.opacity(0.48))
-            }
-        }
+        .background(EditorPalette.dock.opacity(0.88))
         .overlay {
-            Capsule(style: .continuous)
-                .stroke(.white.opacity(0.14), lineWidth: 0.6)
+            Rectangle()
+                .stroke(EditorPalette.hairline, lineWidth: 0.6)
         }
-        .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-        .contentShape(Capsule(style: .continuous))
+        .contentShape(.rect)
         .simultaneousGesture(
             DragGesture(minimumDistance: 2)
                 .onChanged { value in

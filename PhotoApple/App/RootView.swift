@@ -16,6 +16,7 @@ nonisolated enum AppTab: Hashable {
     case settings
 }
 
+/// 根容器：黑底 + 直角平面底栏，与修图工作台使用同一套视觉语言。
 struct RootView: View {
     @State private var selection: AppTab = .camera
 
@@ -34,20 +35,93 @@ struct RootView: View {
     }
 
     var body: some View {
-        TabView(selection: $selection) {
-            Tab("相机", systemImage: "camera.aperture", value: AppTab.camera) {
-                CameraView(isActive: selection == .camera, onOpenLibrary: { selection = .library })
-            }
+        ZStack {
+            Color.black.ignoresSafeArea()
 
-            Tab("图库", systemImage: "photo.on.rectangle.angled", value: AppTab.library) {
-                LibraryView(isActive: selection == .library)
-            }
+            CameraView(isActive: selection == .camera, onOpenLibrary: { selection = .library })
+                .opacity(selection == .camera ? 1 : 0)
+                .allowsHitTesting(selection == .camera)
+                .accessibilityHidden(selection != .camera)
+                .zIndex(selection == .camera ? 1 : 0)
 
-            Tab("设置", systemImage: "gearshape", value: AppTab.settings) {
-                SettingsView()
+            LibraryView(isActive: selection == .library)
+                .opacity(selection == .library ? 1 : 0)
+                .allowsHitTesting(selection == .library)
+                .accessibilityHidden(selection != .library)
+                .zIndex(selection == .library ? 1 : 0)
+
+            SettingsView()
+                .opacity(selection == .settings ? 1 : 0)
+                .allowsHitTesting(selection == .settings)
+                .accessibilityHidden(selection != .settings)
+                .zIndex(selection == .settings ? 1 : 0)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            AppDockBar(selection: $selection)
+        }
+        .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+    }
+}
+
+/// 全局平面底栏：56pt 高、顶部 0.5pt 分隔线、选中项黄色图标与顶部 2pt 指示条。
+struct AppDockBar: View {
+    @Binding var selection: AppTab
+
+    private struct Item: Identifiable {
+        let tab: AppTab
+        let title: String
+        let symbol: String
+        var id: String { title }
+    }
+
+    private let items: [Item] = [
+        Item(tab: .camera, title: "相机", symbol: "camera.aperture"),
+        Item(tab: .library, title: "图库", symbol: "photo.on.rectangle.angled"),
+        Item(tab: .settings, title: "设置", symbol: "gearshape"),
+    ]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                let isSelected = selection == item.tab
+                Button {
+                    guard selection != item.tab else { return }
+                    Haptics.selection()
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        selection = item.tab
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
+                            .frame(height: 24)
+                        Text(item.title)
+                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.58))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 54)
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(isSelected ? EditorPalette.yellow : Color.clear)
+                            .frame(width: 30, height: 2)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.title)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("dock-\(item.title)")
             }
         }
-        .tint(.yellow)
-        .preferredColorScheme(.dark)
+        .frame(height: 54)
+        .background(EditorPalette.dock.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(EditorPalette.hairline)
+                .frame(height: 0.5)
+        }
     }
 }

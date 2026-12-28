@@ -21,24 +21,31 @@ struct AssetInfoView: View {
     @State private var isLoading = true
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             HStack {
-                Label(asset.mediaType == .video ? "视频信息" : "照片信息", systemImage: "info.circle")
-                    .font(.headline)
+                Text(asset.mediaType == .video ? "视频信息" : "照片信息")
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
                 Button("完成") { close() }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.glassProminent)
-                    .tint(.yellow)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(EditorPalette.yellow)
+                    .frame(height: 36)
+                    .padding(.horizontal, 4)
+                    .buttonStyle(.plain)
                     .accessibilityIdentifier("info-close")
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 6)
+
+            Rectangle()
+                .fill(EditorPalette.hairline)
+                .frame(height: 0.5)
 
             if isLoading {
                 ProgressView("正在读取信息…")
-                    .tint(.yellow)
+                    .tint(EditorPalette.yellow)
                     .frame(maxWidth: .infinity, minHeight: 180)
             } else if rows.isEmpty {
                 ContentUnavailableView("暂无可用信息", systemImage: "info.circle")
@@ -49,42 +56,36 @@ struct AssetInfoView: View {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Text(row.title)
-                                    .font(.footnote)
-                                    .foregroundStyle(.white.opacity(0.6))
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(.white.opacity(0.5))
                                     .frame(width: 72, alignment: .leading)
                                 Text(row.value)
-                                    .font(.footnote.weight(.medium))
-                                    .foregroundStyle(.white)
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.92))
                                     .multilineTextAlignment(.leading)
                                     .textSelection(.enabled)
                                 Spacer(minLength: 0)
                             }
                             .padding(.vertical, 11)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 16)
 
                             if index < rows.count - 1 {
                                 Rectangle()
-                                    .fill(.white.opacity(0.08))
-                                    .frame(height: 1)
-                                    .padding(.leading, 14)
+                                    .fill(EditorPalette.softHairline)
+                                    .frame(height: 0.5)
+                                    .padding(.leading, 16)
                             }
                         }
                     }
-                    .background(.white.opacity(0.06), in: .rect(cornerRadius: 18))
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
                 }
             }
         }
         .frame(maxWidth: .infinity)
         .frame(maxHeight: 430)
-        .background(.black.opacity(0.86), in: .rect(cornerRadius: 26))
-        .overlay {
-            RoundedRectangle(cornerRadius: 26)
-                .stroke(.white.opacity(0.16), lineWidth: 0.8)
+        .background(EditorPalette.dock)
+        .overlay(alignment: .top) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
         }
-        .clipShape(.rect(cornerRadius: 26))
-        .shadow(color: .black.opacity(0.45), radius: 24, y: 8)
         .preferredColorScheme(.dark)
         .task { await load() }
     }
