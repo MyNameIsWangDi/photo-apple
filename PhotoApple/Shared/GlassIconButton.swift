@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 统一的圆形 Liquid Glass 图标按钮。
+/// 统一的圆形图标按钮（平面深色底 + 亮黄强调，不使用玻璃材质）。
 struct GlassIconButton: View {
     let systemName: String
     var size: CGFloat = 46
@@ -15,16 +15,12 @@ struct GlassIconButton: View {
                 .font(.system(size: size * 0.38, weight: .semibold))
                 .foregroundStyle(isActive ? Color.black : foreground)
                 .frame(width: size, height: size)
+                .background(isActive ? tint : Color.white.opacity(0.09), in: Circle())
+                .overlay {
+                    Circle().stroke(isActive ? tint : Color.white.opacity(0.10), lineWidth: 0.8)
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .glassEffect(glass, in: .circle)
-    }
-
-    private var glass: Glass {
-        if isActive {
-            return .regular.tint(tint).interactive()
-        }
-        return .regular.interactive()
     }
 }

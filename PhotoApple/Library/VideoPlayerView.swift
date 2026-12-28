@@ -53,7 +53,10 @@ struct VideoPlayerView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .glassEffect(.regular, in: .capsule)
+                        .background(Color.black.opacity(0.78))
+                        .overlay {
+                            Rectangle().stroke(Color.white.opacity(0.10), lineWidth: 0.5)
+                        }
                         .padding(.top, 8)
 
                         Spacer()

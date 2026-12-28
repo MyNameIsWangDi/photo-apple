@@ -130,6 +130,9 @@ struct LibraryView: View {
            let value = Int(raw) {
             columnCount = min(maxColumns, max(minColumns, value))
         }
+        if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_FILTER"] == "1" {
+            showsFilterPanel = true
+        }
     }
 
     /// CI 截图优先使用带人脸的样张，让人像精修、滤镜与水印截图更真实。
@@ -159,11 +162,19 @@ struct LibraryView: View {
     /// CI 截图场景：自动打开一张照片的预览页，验证「点击即预览」流程。
     @MainActor
     private func openPreviewForScreenshotIfNeeded() async {
-        guard ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_PREVIEW"] == "1" else { return }
+        let env = ProcessInfo.processInfo.environment
+        let wantsVideo = env["PHOTOAPPLE_AUTO_OPEN_PREVIEW_VIDEO"] == "1"
+        let opensInfo = env["PHOTOAPPLE_PREVIEW_INFO"] == "1"
+        guard env["PHOTOAPPLE_AUTO_OPEN_PREVIEW"] == "1" || wantsVideo else { return }
         for _ in 0..<25 {
             if previewAsset != nil { return }
-            if let asset = preferredScreenshotAsset() {
-                previewAsset = SelectedAsset(asset: asset)
+            if wantsVideo {
+                if let video = DebugMediaSeeder.videoAsset() ?? model.assets.first(where: { $0.mediaType == .video }) {
+                    previewAsset = SelectedAsset(asset: video, opensInfo: opensInfo)
+                    return
+                }
+            } else if let asset = preferredScreenshotAsset() {
+                previewAsset = SelectedAsset(asset: asset, opensInfo: opensInfo)
                 return
             }
             try? await Task.sleep(for: .milliseconds(400))
@@ -696,10 +707,7 @@ struct LibraryView: View {
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
         .background {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Rectangle().fill(Color.black.opacity(0.3))
-            }
+            Rectangle().fill(EditorPalette.panel)
         }
     }
 

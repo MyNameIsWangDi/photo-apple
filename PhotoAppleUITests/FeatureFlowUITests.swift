@@ -149,6 +149,9 @@ final class FeatureFlowUITests: XCTestCase {
         app.buttons["camera-mode-pro"].tap()
         XCTAssertTrue(app.buttons["camera-mode-pro"].isSelected, "模式条应可直接选择专业模式")
         XCTAssertTrue(app.buttons["ISO"].waitForExistence(timeout: 6), "专业模式应显示参数圆钮行")
+        app.buttons["ISO"].tap()
+        XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 4), "专业参数滑杆应在页面内联展开")
+        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.68)
 
         app.buttons["camera-mode-video"].tap()
         XCTAssertTrue(app.buttons["camera-mode-video"].isSelected)
@@ -186,6 +189,33 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["video-mute"].waitForExistence(timeout: 8), "裁剪分区应内联提供静音开关")
         app.buttons["video-mute"].tap()
         app.buttons["video-close"].tap()
+    }
+
+    @MainActor
+    func testVideoPreviewKeepsInfoAndDeleteInline() throws {
+        let app = launchLibrary()
+
+        let video = app.buttons["视频缩略图"].firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 25), "图库应展示样张视频缩略图")
+        video.tap()
+
+        XCTAssertTrue(app.buttons["preview-close"].waitForExistence(timeout: 12), "点按视频应先进入预览页")
+        XCTAssertTrue(app.buttons["preview-video-info"].waitForExistence(timeout: 8))
+
+        app.buttons["preview-video-info"].tap()
+        XCTAssertTrue(app.staticTexts["视频信息"].waitForExistence(timeout: 8), "信息面板应在预览页内联展示")
+        XCTAssertFalse(app.buttons["preview-edit-video"].exists, "信息面板展开时应让出底部空间")
+        app.buttons["info-close"].tap()
+        XCTAssertTrue(app.buttons["preview-edit-video"].waitForExistence(timeout: 6), "关闭信息后应回到视频预览底栏")
+
+        app.buttons["preview-video-delete"].tap()
+        let cancelDelete = app.buttons["取消删除"]
+        XCTAssertTrue(cancelDelete.waitForExistence(timeout: 6), "删除应在预览页内联确认，不弹系统弹窗")
+        cancelDelete.tap()
+        XCTAssertTrue(app.buttons["preview-edit-video"].waitForExistence(timeout: 6), "取消删除应留在预览页")
+
+        app.buttons["preview-close"].tap()
+        XCTAssertTrue(app.buttons["视频缩略图"].firstMatch.waitForExistence(timeout: 8), "关闭预览应回到图库")
     }
 
     @MainActor

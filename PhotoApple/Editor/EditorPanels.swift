@@ -1277,7 +1277,7 @@ private struct OverlayCanvasItem: View {
             .frame(maxWidth: imageRect.width * 0.86)
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 8)
+                    Rectangle()
                         .stroke(Color.yellow, lineWidth: 1.5)
                         .padding(-6)
                 }

@@ -77,11 +77,21 @@ struct CameraView: View {
                 // 截图模式 / 单元测试宿主进程不触碰相机权限：
                 // 否则模拟器会留下系统权限弹窗，遮挡后续所有页面截图
                 model.isCameraAvailable = false
+                model.supportsManualExposure = true
+                model.supportsManualWhiteBalance = true
+                model.supportsManualFocus = true
                 if ProcessInfo.processInfo.environment["PHOTOAPPLE_AUTO_OPEN_TOOLS"] == "1" {
                     showsToolsTray = true
                 }
                 if ProcessInfo.processInfo.environment["PHOTOAPPLE_CAMERA_MODE"] == "video" {
                     model.mode = .video
+                }
+                if ProcessInfo.processInfo.environment["PHOTOAPPLE_CAMERA_MODE"] == "pro" {
+                    model.mode = .pro
+                    model.setManualExposureEnabled(true)
+                    if ProcessInfo.processInfo.environment["PHOTOAPPLE_CAMERA_PRO_CONTROL"] == "iso" {
+                        activeProControl = .iso
+                    }
                 }
                 if ProcessInfo.processInfo.environment["PHOTOAPPLE_CAMERA_LOG"] == "1" {
                     model.supportsLogVideo = true
@@ -702,6 +712,16 @@ struct CameraView: View {
         .animation(.snappy(duration: 0.25), value: model.manualExposureEnabled)
     }
 
+    private func proCircleLabel(_ isActive: Bool, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            .frame(width: 44, height: 44)
+            .background(Color.white.opacity(isActive ? 0.16 : 0.09), in: Circle())
+            .overlay {
+                Circle().stroke(isActive ? accent.opacity(0.9) : Color.white.opacity(0.08), lineWidth: 1)
+            }
+            .contentShape(Circle())
+    }
+
     private var proDialButton: some View {
         Button {
             withAnimation(.snappy(duration: 0.25)) {
@@ -717,15 +737,11 @@ struct CameraView: View {
             Haptics.selection()
         } label: {
             VStack(spacing: 4) {
-                Image(systemName: "camera.metering.center.weighted")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(model.manualExposureEnabled ? Color.black : Color.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .glassEffect(
-                        model.manualExposureEnabled ? .regular.tint(accent).interactive() : .regular.interactive(),
-                        in: .circle
-                    )
+                proCircleLabel(model.manualExposureEnabled) {
+                    Image(systemName: "camera.metering.center.weighted")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(model.manualExposureEnabled ? accent : Color.white)
+                }
                 Text(model.manualExposureEnabled ? "手动" : "自动")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(model.manualExposureEnabled ? accent : Color.white.opacity(0.62))
@@ -738,15 +754,11 @@ struct CameraView: View {
     private func proTextCircle(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 12, weight: .heavy, design: .rounded))
-                    .foregroundStyle(isActive ? Color.black : Color.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .glassEffect(
-                        isActive ? .regular.tint(accent).interactive() : .regular.interactive(),
-                        in: .circle
-                    )
+                proCircleLabel(isActive) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .foregroundStyle(isActive ? accent : Color.white)
+                }
                 Text(title)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(isActive ? accent : Color.white.opacity(0.62))
@@ -759,15 +771,11 @@ struct CameraView: View {
     private func proIconCircle(systemName: String, title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: systemName)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(isActive ? Color.black : Color.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .glassEffect(
-                        isActive ? .regular.tint(accent).interactive() : .regular.interactive(),
-                        in: .circle
-                    )
+                proCircleLabel(isActive) {
+                    Image(systemName: systemName)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(isActive ? accent : Color.white)
+                }
                 Text(title)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(isActive ? accent : Color.white.opacity(0.62))
@@ -777,184 +785,7 @@ struct CameraView: View {
         .accessibilityLabel(title)
     }
 
-    private var evSliderRow: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "plusminus")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
-            Slider(
-                value: Binding(
-                    get: { Double(model.exposureBias) },
-                    set: { model.setExposureBias(Float($0)) }
-                ),
-                in: -2...2,
-                step: 0.1
-            )
-            .tint(.yellow)
-            Text(model.exposureBiasText + " EV")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white)
-                .frame(width: 56, alignment: .trailing)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
-    }
-
-    // MARK: - Pro panel
-
-    private var proPanel: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 0) {
-                proMetric(title: "ISO", value: model.isoText)
-                proDivider
-                proMetric(title: "快门", value: model.shutterText)
-                proDivider
-                proMetric(title: "EV", value: model.exposureBiasText)
-                proDivider
-                proMetric(title: "白平衡", value: model.wbText)
-            }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity)
-            .glassEffect(.regular, in: .rect(cornerRadius: 18))
-
-            proControlChips
-
-            if let control = activeProControl {
-                proSliderRow(for: control)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-        }
-        .padding(.bottom, 10)
-        .animation(.snappy(duration: 0.25), value: activeProControl)
-        .animation(.snappy(duration: 0.25), value: model.manualExposureEnabled)
-    }
-
-    private func proMetric(title: String, value: String) -> some View {
-        VStack(spacing: 3) {
-            Text(title)
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.55))
-            Text(value)
-                .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var proDivider: some View {
-        Rectangle()
-            .fill(.white.opacity(0.15))
-            .frame(width: 1, height: 26)
-    }
-
-    private var proControlChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                proChip(
-                    title: "曝光",
-                    value: model.manualExposureEnabled ? "手动" : "自动",
-                    isActive: model.manualExposureEnabled
-                ) {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        if model.manualExposureEnabled {
-                            model.setManualExposureEnabled(false)
-                            if activeProControl == .iso || activeProControl == .shutter || activeProControl == .ev {
-                                activeProControl = nil
-                            }
-                        } else {
-                            model.setManualExposureEnabled(true)
-                            if activeProControl == .ev {
-                                activeProControl = nil
-                            }
-                        }
-                    }
-                }
-
-                if !model.manualExposureEnabled {
-                    proChip(title: "EV", value: model.exposureBiasText, isActive: activeProControl == .ev) {
-                        withAnimation(.snappy(duration: 0.25)) {
-                            activeProControl = activeProControl == .ev ? nil : .ev
-                        }
-                    }
-                }
-
-                proChip(title: "ISO", value: model.isoText, isActive: activeProControl == .iso) {
-                    guard model.supportsManualExposure else { return }
-                    withAnimation(.snappy(duration: 0.25)) {
-                        if !model.manualExposureEnabled {
-                            model.setManualExposureEnabled(true)
-                        }
-                        activeProControl = activeProControl == .iso ? nil : .iso
-                    }
-                }
-
-                proChip(title: "快门", value: model.shutterText, isActive: activeProControl == .shutter) {
-                    guard model.supportsManualExposure else { return }
-                    withAnimation(.snappy(duration: 0.25)) {
-                        if !model.manualExposureEnabled {
-                            model.setManualExposureEnabled(true)
-                        }
-                        activeProControl = activeProControl == .shutter ? nil : .shutter
-                    }
-                }
-
-                proChip(title: "WB", value: model.wbText, isActive: activeProControl == .whiteBalance) {
-                    guard model.supportsManualWhiteBalance else { return }
-                    withAnimation(.snappy(duration: 0.25)) {
-                        if activeProControl == .whiteBalance {
-                            activeProControl = nil
-                        } else {
-                            if !model.manualWhiteBalanceEnabled {
-                                model.setManualWhiteBalanceEnabled(true)
-                            }
-                            activeProControl = .whiteBalance
-                        }
-                    }
-                }
-
-                proChip(title: "对焦", value: model.focusText, isActive: activeProControl == .focus) {
-                    guard model.supportsManualFocus else { return }
-                    withAnimation(.snappy(duration: 0.25)) {
-                        if activeProControl == .focus {
-                            activeProControl = nil
-                        } else {
-                            if !model.manualFocusEnabled {
-                                model.setManualFocusEnabled(true)
-                            }
-                            activeProControl = .focus
-                        }
-                    }
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
-    private func proChip(title: String, value: String, isActive: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(isActive ? Color.black.opacity(0.65) : Color.white.opacity(0.65))
-                Text(value)
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(isActive ? Color.black : Color.white)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 34)
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(isActive ? .regular.tint(.yellow).interactive() : .regular.interactive(), in: .capsule)
-    }
-
-    @ViewBuilder
+    // MARK: - Pro slider row
     private func proSliderRow(for control: ProControl) -> some View {
         HStack(spacing: 10) {
             switch control {
@@ -1035,8 +866,11 @@ struct CameraView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .padding(.vertical, 10)
+        .background(Color.black.opacity(0.86))
+        .overlay {
+            Rectangle().stroke(Color.white.opacity(0.10), lineWidth: 0.5)
+        }
     }
 
     private func proValueText(_ text: String) -> some View {
@@ -1051,13 +885,13 @@ struct CameraView: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundStyle(.black)
+                .foregroundStyle(Color.black)
                 .padding(.horizontal, 9)
                 .frame(height: 28)
-                .contentShape(.capsule)
+                .background(accent)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(.yellow).interactive(), in: .capsule)
     }
 
     // MARK: - Zoom
