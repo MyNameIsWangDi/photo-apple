@@ -78,10 +78,11 @@ struct AssetInfoView: View {
                         }
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: 430)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(maxHeight: 430)
         .background(EditorPalette.dock)
         .overlay(alignment: .top) {
             Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)

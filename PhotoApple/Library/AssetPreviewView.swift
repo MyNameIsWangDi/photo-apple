@@ -9,7 +9,7 @@ nonisolated struct LivePhotoPayload: @unchecked Sendable {
     let photo: PHLivePhoto?
 }
 
-/// 图库点击后的全屏预览：照片支持双指/双击缩放，实况照片支持长按或按钮播放，视频使用 AVKit 预览。
+/// 图库点击后的全屏预览：照片支持双指/双击缩放，实况照片支持长按或按钮播放，视频使用自绘内联播放控制。
 /// 信息、删除确认、错误提示都在同一页面内联展示，不使用 sheet / confirmationDialog / alert。
 struct AssetPreviewView: View {
     let asset: PHAsset
@@ -726,13 +726,43 @@ private struct VideoPreviewContent: View {
     @State private var player: AVPlayer?
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var isPlaying = false
+    @State private var currentTime: Double = 0
+    @State private var duration: Double = 0
+    @State private var isScrubbing = false
 
     var body: some View {
         ZStack {
-            Color.black
+            Color.black.ignoresSafeArea()
             if let player {
-                VideoPlayer(player: player)
+                PlayerLayerView(player: player)
                     .ignoresSafeArea()
+
+                // 轻触画面任意空白处即可暂停 / 继续，不依赖系统播放器控制层。
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture { togglePlayback() }
+
+                if !isPlaying {
+                    Button(action: togglePlayback) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 64)
+                            .background(Color.black.opacity(0.56), in: Circle())
+                            .overlay {
+                                Circle().stroke(Color.white.opacity(0.16), lineWidth: 1)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("播放视频")
+                }
+
+                playbackBar(player: player)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 72)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             } else if isLoading {
                 ProgressView()
                     .controlSize(.large)
@@ -747,16 +777,129 @@ private struct VideoPreviewContent: View {
         }
         .task(id: asset.localIdentifier) {
             await load()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { break }
+                tick()
+            }
         }
         .onDisappear {
             player?.pause()
         }
     }
 
+    private func playbackBar(player: AVPlayer) -> some View {
+        HStack(spacing: 8) {
+            Button {
+                togglePlayback()
+            } label: {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Color.white.opacity(0.10))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isPlaying ? "暂停视频" : "播放视频")
+            .accessibilityIdentifier("preview-video-toggle")
+
+            GeometryReader { geo in
+                let width = max(geo.size.width, 1)
+                let progress = duration > 0 ? min(max(currentTime / duration, 0), 1) : 0
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.24))
+                        .frame(height: 2)
+                    Rectangle()
+                        .fill(EditorPalette.yellow)
+                        .frame(width: width * progress, height: 2)
+                    Rectangle()
+                        .fill(EditorPalette.yellow)
+                        .frame(width: 8, height: 8)
+                        .offset(x: max(0, min(width * progress - 4, width - 8)))
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            isScrubbing = true
+                            let ratio = min(max(value.location.x / width, 0), 1)
+                            let target = ratio * max(duration, 0.01)
+                            currentTime = target
+                            player.seek(
+                                to: CMTime(seconds: target, preferredTimescale: 600),
+                                toleranceBefore: .zero,
+                                toleranceAfter: .zero
+                            )
+                        }
+                        .onEnded { _ in
+                            isScrubbing = false
+                            if isPlaying { player.play() }
+                        }
+                )
+            }
+            .frame(height: 32)
+
+            Text("\(Self.timeText(currentTime)) / \(Self.timeText(duration))")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.78))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color.black.opacity(0.74))
+        .overlay {
+            Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+        }
+    }
+
+    private func togglePlayback() {
+        guard let player else { return }
+        Haptics.selection()
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        } else {
+            if currentTime >= duration - 0.08 {
+                currentTime = 0
+                player.seek(
+                    to: .zero,
+                    toleranceBefore: .zero,
+                    toleranceAfter: .zero
+                )
+            }
+            player.play()
+            isPlaying = true
+        }
+    }
+
+    private func tick() {
+        guard let player, !isScrubbing else { return }
+        let seconds = player.currentTime().seconds
+        if seconds.isFinite {
+            currentTime = min(max(seconds, 0), duration)
+        }
+        if isPlaying && currentTime >= duration - 0.04, duration > 0 {
+            player.pause()
+            isPlaying = false
+            currentTime = duration
+        }
+    }
+
+    private static func timeText(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded(.down)))
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
     private func load() async {
         guard player == nil else { return }
         isLoading = true
         errorMessage = nil
+        duration = max(asset.duration, 0.01)
 
         let box: AVAssetBox = await withCheckedContinuation { continuation in
             let options = PHVideoRequestOptions()
@@ -778,5 +921,6 @@ private struct VideoPreviewContent: View {
         player = newPlayer
         isLoading = false
         newPlayer.play()
+        isPlaying = true
     }
 }

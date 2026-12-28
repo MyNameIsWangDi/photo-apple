@@ -220,7 +220,7 @@ struct LibraryView: View {
     #endif
 
     private var headerExtraHeight: CGFloat {
-        showsFilterPanel && !model.isSelecting ? 88 : 0
+        showsFilterPanel && !model.isSelecting ? 72 : 0
     }
 
     @ViewBuilder

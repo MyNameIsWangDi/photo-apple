@@ -201,6 +201,10 @@ final class FeatureFlowUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["preview-close"].waitForExistence(timeout: 12), "点按视频应先进入预览页")
         XCTAssertTrue(app.buttons["preview-video-info"].waitForExistence(timeout: 8))
+        let videoToggle = app.buttons["preview-video-toggle"]
+        XCTAssertTrue(videoToggle.waitForExistence(timeout: 10), "视频预览应使用页面内联播放控制")
+        videoToggle.tap()
+        XCTAssertTrue(videoToggle.exists, "暂停后仍停留在视频预览页")
 
         app.buttons["preview-video-info"].tap()
         XCTAssertTrue(app.staticTexts["视频信息"].waitForExistence(timeout: 8), "信息面板应在预览页内联展示")
