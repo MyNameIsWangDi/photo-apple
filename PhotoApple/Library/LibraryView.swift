@@ -41,13 +41,10 @@ struct LibraryView: View {
     private let dateSubtitleMaxColumns = 4
 
     var body: some View {
-        NavigationStack {
-            content
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    bottomInlineArea
-                }
-                .toolbar(.hidden, for: .navigationBar)
-        }
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomInlineArea
+            }
         .preferredColorScheme(.dark)
         .task(id: isActive) {
             // TabView 会预先实例化所有 Tab；仅在切到图库时才访问相册，避免启动即弹权限框
