@@ -864,6 +864,7 @@ private struct VideoPreviewContent: View {
             player.pause()
             isPlaying = false
         } else {
+            guard duration > 0.05 else { return }
             if currentTime >= duration - 0.08 {
                 currentTime = 0
                 player.seek(
@@ -878,15 +879,16 @@ private struct VideoPreviewContent: View {
     }
 
     private func tick() {
-        guard let player, !isScrubbing else { return }
+        // 只在播放中推进进度：播放结束后保持停在片尾，避免暂停后回读播放器时间把进度拨回 0。
+        guard let player, !isScrubbing, isPlaying else { return }
         let seconds = player.currentTime().seconds
-        if seconds.isFinite {
-            currentTime = min(max(seconds, 0), duration)
-        }
-        if isPlaying && currentTime >= duration - 0.04, duration > 0 {
+        guard seconds.isFinite else { return }
+        if duration > 0.05, seconds >= duration - 0.04 {
             player.pause()
             isPlaying = false
             currentTime = duration
+        } else {
+            currentTime = min(max(seconds, 0), max(duration, 0.01))
         }
     }
 
@@ -915,6 +917,16 @@ private struct VideoPreviewContent: View {
             errorMessage = "无法读取视频资源"
             isLoading = false
             return
+        }
+
+        // PHAsset.duration 在刚写入相册的视频上可能为 0，直接使用会立刻判定“播放结束”。
+        // 从实际 AVAsset 读取时长，拿不到时才回退到相册元数据。
+        let loadedDuration = try? await avAsset.load(.duration)
+        let loadedSeconds = loadedDuration?.seconds ?? 0
+        if loadedSeconds.isFinite, loadedSeconds > 0.05 {
+            duration = loadedSeconds
+        } else {
+            duration = max(asset.duration, 0.01)
         }
 
         let newPlayer = AVPlayer(playerItem: AVPlayerItem(asset: avAsset))

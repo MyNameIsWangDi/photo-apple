@@ -19,6 +19,7 @@ struct AssetInfoView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var rows: [InfoRow] = []
     @State private var isLoading = true
+    @State private var contentHeight: CGFloat = 280
 
     var body: some View {
         VStack(spacing: 0) {
@@ -77,9 +78,16 @@ struct AssetInfoView: View {
                             }
                         }
                     }
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { height in
+                        guard height > 0, abs(height - contentHeight) > 0.5 else { return }
+                        contentHeight = height
+                    }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxHeight: 430)
+                // 高度贴合实际行数，超过上限才在面板内部滚动，避免固定 430pt 面板底部/顶部出现大片空白。
+                .frame(height: min(max(contentHeight, 60), 430))
+                .clipped()
             }
         }
         .frame(maxWidth: .infinity)

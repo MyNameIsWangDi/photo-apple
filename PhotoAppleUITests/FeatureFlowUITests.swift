@@ -203,6 +203,8 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["preview-video-info"].waitForExistence(timeout: 8))
         let videoToggle = app.buttons["preview-video-toggle"]
         XCTAssertTrue(videoToggle.waitForExistence(timeout: 10), "视频预览应使用页面内联播放控制")
+        let durationLabel = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '00:03'")).firstMatch
+        XCTAssertTrue(durationLabel.waitForExistence(timeout: 8), "视频预览应显示实际时长 00:03，而不是 00:00")
         videoToggle.tap()
         XCTAssertTrue(videoToggle.exists, "暂停后仍停留在视频预览页")
 
