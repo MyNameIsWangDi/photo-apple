@@ -10,6 +10,7 @@ struct VideoEditorView: View {
 
     @State private var model: VideoEditorModel
     @State private var showsImporter = false
+    @State private var isScrubbing = false
     @Environment(\.dismiss) private var dismiss
 
     init(asset: PHAsset) {
@@ -31,6 +32,7 @@ struct VideoEditorView: View {
             VStack(spacing: 0) {
                 topBar
                 previewArea
+                playbackBar
                 bottomStudio
             }
 
@@ -120,7 +122,7 @@ struct VideoEditorView: View {
             .buttonStyle(.plain)
             .disabled(!model.recipe.hasColorEdits)
             .opacity(model.recipe.hasColorEdits ? 1 : 0.35)
-            .accessibilityLabel("对比原片")
+            .accessibilityLabel(model.showsOriginal ? "退出原片对比" : "对比原片")
             .accessibilityIdentifier("video-compare")
 
             Button {
@@ -184,6 +186,11 @@ struct VideoEditorView: View {
             if let player = model.player {
                 PlayerLayerView(player: player)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect)
+                    .onTapGesture {
+                        Haptics.selection()
+                        model.togglePlayback()
+                    }
             } else if model.isLoading {
                 ProgressView()
                     .controlSize(.large)
@@ -256,51 +263,110 @@ struct VideoEditorView: View {
             .animation(.snappy(duration: 0.2), value: model.errorMessage)
             .animation(.snappy(duration: 0.2), value: model.savedMessage)
             .animation(.easeInOut(duration: 0.18), value: model.statusMessage)
-
-            // 底部播放控制与时间轴
-            VStack(spacing: 8) {
-                Spacer(minLength: 0)
-                HStack(spacing: 10) {
-                    Button {
-                        model.togglePlayback()
-                    } label: {
-                        Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 34, height: 34)
-                            .background(EditorPalette.yellow)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(model.isPlaying ? "暂停视频" : "播放视频")
-                    .accessibilityIdentifier("video-play")
-
-                    Text("\(formatTime(model.currentTime)) / \(formatTime(model.trimEnd))")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .monospacedDigit()
-
-                    Spacer(minLength: 0)
-
-                    if model.isTrimmed {
-                        Text("裁剪 \(formatTime(model.trimmedDuration))")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(EditorPalette.yellow)
-                            .padding(.horizontal, 7)
-                            .frame(height: 22)
-                            .background(EditorPalette.yellow.opacity(0.12))
-                    }
-                }
-                .padding(.horizontal, 12)
-
-                timelineBar
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .contentShape(.rect)
+    }
+
+    /// 独立于画面的播放控制条：时间、裁剪范围与进度都落在纯色底板上，
+    /// 不会压住视频内容或字幕，同时支持在时间轴上直接拖动定位。
+    private var playbackBar: some View {
+        HStack(spacing: 10) {
+            Button {
+                Haptics.selection()
+                model.togglePlayback()
+            } label: {
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 32, height: 32)
+                    .background(EditorPalette.yellow)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(model.isPlaying ? "暂停视频" : "播放视频")
+            .accessibilityIdentifier("video-play")
+
+            Text("\(formatTime(model.currentTime)) / \(formatTime(model.trimEnd))")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.86))
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityIdentifier("video-time")
+
+            if model.isTrimmed {
+                Text("裁剪 \(formatTime(model.trimmedDuration))")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(EditorPalette.yellow)
+                    .padding(.horizontal, 6)
+                    .frame(height: 22)
+                    .background(EditorPalette.yellow.opacity(0.12))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+
+            timelineScrubber
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 46)
+        .background(EditorPalette.dock)
+        .overlay(alignment: .top) {
+            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+        }
+        .disabled(model.player == nil)
+        .opacity(model.player == nil ? 0.45 : 1)
+    }
+
+    private var timelineScrubber: some View {
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let total = max(model.duration, 0.01)
+            let startRatio = min(max(model.recipe.trimStart / total, 0), 1)
+            let endRatio = min(max(model.trimEnd / total, 0), 1)
+            let playRatio = min(max(model.currentTime / total, 0), 1)
+            let playedEnd = min(max(playRatio, startRatio), endRatio)
+
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(.white.opacity(0.16))
+                    .frame(width: width, height: 3)
+                Rectangle()
+                    .fill(EditorPalette.yellow.opacity(0.32))
+                    .frame(width: max((endRatio - startRatio) * width, 2), height: 3)
+                    .offset(x: startRatio * width)
+                Rectangle()
+                    .fill(EditorPalette.yellow)
+                    .frame(width: max((playedEnd - startRatio) * width, 0), height: 3)
+                    .offset(x: startRatio * width)
+                Rectangle()
+                    .fill(.white.opacity(0.94))
+                    .frame(width: 2, height: 14)
+                    .offset(x: max(min(playRatio * width - 1, width - 2), 0))
+            }
+            .frame(width: width, height: 24, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if !isScrubbing {
+                            isScrubbing = true
+                            model.pausePlayback()
+                            Haptics.selection()
+                        }
+                        let ratio = min(max(value.location.x / width, 0), 1)
+                        model.seek(to: ratio * total)
+                    }
+                    .onEnded { _ in
+                        isScrubbing = false
+                    }
+            )
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("播放进度")
+            .accessibilityValue("\(formatTime(model.currentTime)) / \(formatTime(model.trimEnd))")
+            .accessibilityIdentifier("video-timeline")
+        }
+        .frame(height: 24)
     }
 
     private func statusBadge(_ text: String, tint: Color) -> some View {
@@ -313,31 +379,6 @@ struct VideoEditorView: View {
             .overlay {
                 Rectangle().stroke(tint.opacity(0.45), lineWidth: 0.5)
             }
-    }
-
-    private var timelineBar: some View {
-        GeometryReader { proxy in
-            let width = max(proxy.size.width, 1)
-            let total = max(model.duration, 0.01)
-            let startRatio = min(max(model.recipe.trimStart / total, 0), 1)
-            let endRatio = min(max(model.trimEnd / total, 0), 1)
-            let playRatio = min(max(model.currentTime / total, 0), 1)
-            ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(.white.opacity(0.18))
-                    .frame(height: 3)
-                Rectangle()
-                    .fill(EditorPalette.yellow.opacity(0.48))
-                    .frame(width: max((endRatio - startRatio) * width, 2), height: 3)
-                    .offset(x: startRatio * width)
-                Rectangle()
-                    .fill(EditorPalette.yellow)
-                    .frame(width: 2, height: 14)
-                    .offset(x: max(min(playRatio * width - 1, width - 2), 0))
-            }
-            .frame(height: 16, alignment: .center)
-        }
-        .frame(height: 16)
     }
 
     // MARK: - Bottom studio

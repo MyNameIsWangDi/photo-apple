@@ -231,6 +231,9 @@ final class VideoEditorModel {
     private func updateWithoutHistory(_ newRecipe: VideoEditRecipe) {
         let clamped = newRecipe.clamped(duration: duration)
         guard clamped != recipe else { return }
+        // 连续拖动滑杆或时间轴时如果仍处于“原片对比”，预览会看起来毫无变化；
+        // 任何新的编辑动作都自动退出对比并回到编辑结果。
+        showsOriginal = false
         recipe = clamped
         refreshFilterBox()
     }

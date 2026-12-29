@@ -45,6 +45,7 @@ final class FeatureFlowUITests: XCTestCase {
         let close = app.buttons["preview-close"]
         XCTAssertTrue(close.waitForExistence(timeout: 12), "点按缩略图应先进入预览页")
         XCTAssertFalse(app.buttons["人像精修"].exists, "预览页不应直接是编辑器")
+        XCTAssertTrue(app.buttons["preview-share"].waitForExistence(timeout: 6), "预览页应提供系统分享入口")
 
         let edit = app.buttons["编辑照片"].exists ? app.buttons["编辑照片"] : app.buttons["编辑实况照片"]
         XCTAssertTrue(edit.waitForExistence(timeout: 12), "预览页应提供进入编辑的按钮")
@@ -181,9 +182,32 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["video-tab-grade"].exists)
         XCTAssertTrue(app.buttons["video-tab-trim"].exists)
 
+        // 播放控制条独立于预览画面，避免进度与字幕重叠；时间轴可直接拖动定位。
+        XCTAssertTrue(app.buttons["video-play"].waitForExistence(timeout: 10), "视频工作台应有内联播放按钮")
+        let timeline = app.descendants(matching: .any).matching(identifier: "video-timeline").firstMatch
+        XCTAssertTrue(timeline.waitForExistence(timeout: 8), "视频工作台应有可拖动时间轴")
+        let timeLabel = app.staticTexts.matching(identifier: "video-time").firstMatch
+        XCTAssertTrue(timeLabel.waitForExistence(timeout: 6), "播放条应显示当前时间与成片时长")
+        app.buttons["video-play"].tap()
+        app.buttons["video-play"].tap()
+        let timelineStart = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let timelineEnd = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
+        timelineStart.press(forDuration: 0.1, thenDragTo: timelineEnd)
+        XCTAssertTrue(app.buttons["video-play"].exists, "拖动时间轴后应停留在工作台")
+
         app.buttons["video-tab-lut"].tap()
         XCTAssertTrue(app.buttons["video-lut-import"].waitForExistence(timeout: 10), "LUT 分区应内联提供导入入口")
-        XCTAssertTrue(app.buttons["video-lut-thumb-builtin.tealOrange"].waitForExistence(timeout: 20), "LUT 分区应展示内置 LUT 缩略图")
+        let tealLUT = app.buttons["video-lut-thumb-builtin.tealOrange"]
+        XCTAssertTrue(tealLUT.waitForExistence(timeout: 20), "LUT 分区应展示内置 LUT 缩略图")
+        tealLUT.tap()
+
+        // 对比原片是临时查看状态：继续调参数时应自动回到编辑结果，避免“拖滑杆没反应”。
+        app.buttons["video-compare"].tap()
+        XCTAssertTrue(app.buttons["退出原片对比"].waitForExistence(timeout: 6), "点按对比后应进入原片查看状态")
+        let intensity = app.sliders["video-lut-intensity"]
+        XCTAssertTrue(intensity.waitForExistence(timeout: 8), "选择 LUT 后应出现强度滑杆")
+        intensity.adjust(toNormalizedSliderPosition: 0.45)
+        XCTAssertTrue(app.buttons["对比原片"].waitForExistence(timeout: 6), "继续调整参数应自动退出原片对比")
 
         app.buttons["video-tab-trim"].tap()
         XCTAssertTrue(app.buttons["video-mute"].waitForExistence(timeout: 8), "裁剪分区应内联提供静音开关")

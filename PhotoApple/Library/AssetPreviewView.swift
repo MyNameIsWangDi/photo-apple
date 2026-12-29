@@ -24,6 +24,9 @@ struct AssetPreviewView: View {
     @State private var livePlayToken = 0
     @State private var errorMessage: String?
     @State private var isDeleting = false
+    @State private var isPreparingShare = false
+    @State private var sharePayload: SharePayload?
+    @State private var shareTempURL: URL?
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -76,6 +79,11 @@ struct AssetPreviewView: View {
         .fullScreenCover(isPresented: $showVideoEditor) {
             VideoEditorView(asset: asset)
         }
+        .sheet(item: $sharePayload) { payload in
+            ActivityShareSheet(activityItems: [payload.url])
+        } onDismiss: {
+            cleanupShareFile()
+        }
         .task(id: asset.localIdentifier) {
             refreshFavorite()
         }
@@ -87,6 +95,11 @@ struct AssetPreviewView: View {
         .onChange(of: showVideoEditor) { _, editing in
             if !editing {
                 refreshFavorite()
+            }
+        }
+        .onDisappear {
+            if sharePayload == nil {
+                cleanupShareFile()
             }
         }
     }
@@ -149,6 +162,28 @@ struct AssetPreviewView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
+
+            Button {
+                prepareShare()
+            } label: {
+                Group {
+                    if isPreparingShare {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    } else {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                    }
+                }
+                .frame(width: 40, height: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(isPreparingShare || isDeleting)
+            .accessibilityLabel(isPreparingShare ? "正在准备分享" : "分享")
+            .accessibilityIdentifier("preview-share")
 
             flatButton(systemName: "info.circle", accessibilityLabel: "查看信息") {
                 withAnimation(.snappy(duration: 0.22)) {
@@ -418,6 +453,43 @@ struct AssetPreviewView: View {
         }
     }
 
+    private func prepareShare() {
+        guard !isPreparingShare, !isDeleting else { return }
+        isPreparingShare = true
+        errorMessage = nil
+        withAnimation(.snappy(duration: 0.22)) {
+            showInfo = false
+            showDeleteConfirm = false
+            chromeVisible = true
+        }
+        let box = PhotoAssetBox(asset: asset)
+        Task {
+            defer { isPreparingShare = false }
+            do {
+                let url = try await AssetSharePreparer.prepare(assetBox: box)
+                cleanupShareFile()
+                shareTempURL = url
+                sharePayload = SharePayload(url: url)
+            } catch {
+                if let localized = error as? LocalizedError, let description = localized.errorDescription {
+                    errorMessage = "分享失败：\(description)"
+                } else {
+                    errorMessage = "分享失败：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func cleanupShareFile() {
+        if let url = shareTempURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        shareTempURL = nil
+        if sharePayload != nil {
+            sharePayload = nil
+        }
+    }
+
     private func refreshFavorite() {
         let result = PHAsset.fetchAssets(withLocalIdentifiers: [asset.localIdentifier], options: nil)
         if let fresh = result.firstObject {
@@ -452,6 +524,11 @@ struct AssetPreviewView: View {
             }
         }
     }
+}
+
+private struct SharePayload: Identifiable {
+    let id = UUID()
+    let url: URL
 }
 
 // MARK: - Zoomable still photo
