@@ -85,8 +85,8 @@ struct AssetInfoView: View {
                         contentHeight = height
                     }
                 }
-                // 高度贴合实际行数，超过上限才在面板内部滚动，避免固定 430pt 面板底部/顶部出现大片空白。
-                .frame(height: min(max(contentHeight, 60), 430))
+                // 高度贴合实际行数，超过上限才在面板内部滚动；上限留足 7 行完整展示，避免最后一行被裁切。
+                .frame(height: min(max(contentHeight, 60), 500))
                 .clipped()
             }
         }
