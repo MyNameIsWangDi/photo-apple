@@ -79,10 +79,8 @@ struct AssetPreviewView: View {
         .fullScreenCover(isPresented: $showVideoEditor) {
             VideoEditorView(asset: asset)
         }
-        .sheet(item: $sharePayload) { payload in
+        .sheet(item: $sharePayload, onDismiss: { cleanupShareFile() }) { payload in
             ActivityShareSheet(activityItems: [payload.url])
-        } onDismiss: {
-            cleanupShareFile()
         }
         .task(id: asset.localIdentifier) {
             refreshFavorite()
