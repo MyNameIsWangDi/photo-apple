@@ -59,12 +59,14 @@ struct ToneCurveTests {
     @Test func toneCurveSettingsChannelEditing() {
         var curve = ToneCurveSettings()
         #expect(curve.isIdentity)
-        #expect(curve.setPoint(channel: .red, index: 1, x: 0.25, y: 0.42))
+        let firstEdit = curve.setPoint(channel: .red, index: 1, x: 0.25, y: 0.42)
+        #expect(firstEdit)
         #expect(abs(curve.red.points[1].y - 0.42) < 0.0001)
         #expect(!curve.red.isIdentity)
         #expect(curve.master.isIdentity)
         #expect(!curve.isIdentity)
-        #expect(!curve.setPoint(channel: .red, index: 1, x: 0.25, y: 0.42))
+        let repeatedEdit = curve.setPoint(channel: .red, index: 1, x: 0.25, y: 0.42)
+        #expect(!repeatedEdit)
 
         curve.applyPreset(.sCurve)
         #expect(abs(curve.master.points[1].y - 0.20) < 0.0001)
