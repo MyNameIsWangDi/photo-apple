@@ -375,6 +375,39 @@ final class FeatureFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhotoEditorCropPerspectiveAdjustsAndResets() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        let cropMode = app.buttons["裁剪与旋转"]
+        XCTAssertTrue(cropMode.waitForExistence(timeout: 8), "内联工作台应提供裁剪与旋转模式")
+        cropMode.tap()
+
+        let vertical = app.sliders["crop-perspective-vertical"]
+        XCTAssertTrue(vertical.waitForExistence(timeout: 8), "裁剪面板应提供垂直透视滑杆")
+        let horizontal = app.sliders["crop-perspective-horizontal"]
+        XCTAssertTrue(horizontal.exists, "裁剪面板应提供水平透视滑杆")
+
+        vertical.adjust(toNormalizedSliderPosition: 0.85)
+        let reset = app.buttons["crop-reset-perspective"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 6), "裁剪面板应提供透视归零")
+        let enabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isEnabled == true"),
+            object: reset
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 6), .completed, "调整透视后透视归零应可用")
+
+        reset.tap()
+        let disabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isEnabled == false"),
+            object: reset
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [disabled], timeout: 6), .completed, "透视归零后按钮应恢复禁用")
+
+        app.buttons["editor-close"].tap()
+    }
+
+    @MainActor
     func testCameraVideoModeShowsInlineLogToggle() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PHOTOAPPLE_SCREENSHOT_MODE"] = "1"

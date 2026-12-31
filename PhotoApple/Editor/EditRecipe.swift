@@ -244,6 +244,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
     var straighten: Double = 0      // 度，-15...15，自动裁切校正
+    var perspective = PerspectiveSettings() // V17：垂直 / 水平透视校正
     var watermark = WatermarkSettings()
     var portrait = PortraitSettings()
     var overlays: [TextOverlay] = []
@@ -270,7 +271,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case exposure, contrast, saturation, vibrance, temperature, tint
         case highlights, shadows, clarity, glow, sharpness, hue, vignette, grain, fade
         case curve, hsl
-        case cropAspect, rotateQuarterTurns, flipHorizontal, straighten
+        case cropAspect, rotateQuarterTurns, flipHorizontal, straighten, perspective
         case watermark, portrait, overlays
         case lutID, lutIntensity, logProfile, logExposure, logTemperature, logTint, logStrength
     }
@@ -299,6 +300,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         rotateQuarterTurns = try container.decodeIfPresent(Int.self, forKey: .rotateQuarterTurns) ?? 0
         flipHorizontal = try container.decodeIfPresent(Bool.self, forKey: .flipHorizontal) ?? false
         straighten = try container.decodeIfPresent(Double.self, forKey: .straighten) ?? 0
+        perspective = try container.decodeIfPresent(PerspectiveSettings.self, forKey: .perspective) ?? PerspectiveSettings()
         watermark = try container.decodeIfPresent(WatermarkSettings.self, forKey: .watermark) ?? WatermarkSettings()
         portrait = try container.decodeIfPresent(PortraitSettings.self, forKey: .portrait) ?? PortraitSettings()
         overlays = try container.decodeIfPresent([TextOverlay].self, forKey: .overlays) ?? []
@@ -326,10 +328,17 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     /// 是否使用了 LUT / LOG / 分色等专业色彩管线。
     var hasProColorLook: Bool { hasLUT || hasLogConversion || hasHSL }
 
-    /// 是否进行了裁剪、旋转或镜像。
+    /// 是否进行了裁剪、旋转、镜像、拉直或透视校正。
     var hasCropOrRotation: Bool {
-        cropAspect != .original || rotateQuarterTurns % 4 != 0 || flipHorizontal || abs(straighten) > 0.01
+        cropAspect != .original
+            || rotateQuarterTurns % 4 != 0
+            || flipHorizontal
+            || abs(straighten) > 0.01
+            || perspective.isEnabled
     }
+
+    /// 是否调整了透视校正。
+    var hasPerspective: Bool { perspective.isEnabled }
 
     /// 是否添加了文字或贴纸。
     var hasOverlays: Bool { !overlays.isEmpty }
@@ -456,6 +465,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         live.rotateQuarterTurns = 0
         live.flipHorizontal = false
         live.straighten = 0
+        live.perspective = PerspectiveSettings()
         live.grain = 0
         live.watermark = WatermarkSettings()
         live.overlays = []
@@ -682,6 +692,11 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             if let output = filter.outputImage?.cropped(to: input.extent) {
                 image = output
             }
+        }
+
+        // V17：透视校正位于拉直之后、比例裁剪之前，输出保持原画幅尺寸。
+        if perspective.isEnabled {
+            image = PerspectiveGeometry.corrected(image, settings: perspective)
         }
 
         // 按比例中心裁剪

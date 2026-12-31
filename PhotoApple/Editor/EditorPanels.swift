@@ -673,6 +673,19 @@ struct CropPanel: View {
                     .accessibilityLabel("拉直归零")
                 }
 
+                perspectiveSlider(
+                    title: "垂直",
+                    value: { model.recipe.perspective.vertical },
+                    identifier: "crop-perspective-vertical",
+                    set: { model.setPerspectiveVertical($0) }
+                )
+                perspectiveSlider(
+                    title: "水平",
+                    value: { model.recipe.perspective.horizontal },
+                    identifier: "crop-perspective-horizontal",
+                    set: { model.setPerspectiveHorizontal($0) }
+                )
+
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 18) {
                         PanelActionChip(title: "旋转 90°", symbol: "rotate.right") {
@@ -690,6 +703,17 @@ struct CropPanel: View {
                             }
                         }
                         PanelActionChip(
+                            title: "透视归零",
+                            symbol: "perspective",
+                            tint: .white.opacity(0.68),
+                            disabled: !model.recipe.hasPerspective
+                        ) {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                model.resetPerspective()
+                            }
+                        }
+                        .accessibilityIdentifier("crop-reset-perspective")
+                        PanelActionChip(
                             title: "还原裁剪",
                             symbol: "arrow.counterclockwise",
                             tint: .red.opacity(0.85),
@@ -705,6 +729,42 @@ struct CropPanel: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
+        }
+    }
+
+    private func perspectiveSlider(
+        title: String,
+        value: @escaping () -> Double,
+        identifier: String,
+        set: @escaping (Double) -> Void
+    ) -> some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.58))
+                .frame(width: 30, alignment: .leading)
+
+            Slider(
+                value: Binding(get: value, set: set),
+                in: -1...1,
+                onEditingChanged: { editing in
+                    if editing {
+                        model.beginCropEditing()
+                    } else {
+                        model.endCropEditing()
+                    }
+                }
+            )
+            .tint(EditorPalette.yellow)
+            .controlSize(.small)
+            .accessibilityLabel("\(title)透视")
+            .accessibilityIdentifier(identifier)
+
+            Text(String(format: "%+.0f", value() * 100))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(EditorPalette.yellow)
+                .monospacedDigit()
+                .frame(width: 40, alignment: .trailing)
         }
     }
 }

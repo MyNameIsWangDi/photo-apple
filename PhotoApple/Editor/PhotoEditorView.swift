@@ -326,7 +326,7 @@ struct PhotoEditorView: View {
                 .padding(.vertical, 5)
                 .background(Color.black.opacity(0.68))
         } else if model.activeMode == .crop {
-            Text("\(model.recipe.cropAspect.title)  ·  拉直 \(String(format: "%+.0f°", model.recipe.straighten))")
+            Text("\(model.recipe.cropAspect.title)  ·  拉直 \(String(format: "%+.0f°", model.recipe.straighten))\(model.recipe.hasPerspective ? "  ·  透视" : "")")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.85))
                 .padding(.horizontal, 10)
@@ -450,6 +450,12 @@ struct PhotoEditorView: View {
         if env["PHOTOAPPLE_AUTO_OPEN_CROP"] == "1" {
             try? await Task.sleep(for: .milliseconds(700))
             switchMode(.crop)
+            if let rawVertical = env["PHOTOAPPLE_PERSPECTIVE_VERTICAL"], let vertical = Double(rawVertical) {
+                model.setPerspectiveVertical(vertical)
+            }
+            if let rawHorizontal = env["PHOTOAPPLE_PERSPECTIVE_HORIZONTAL"], let horizontal = Double(rawHorizontal) {
+                model.setPerspectiveHorizontal(horizontal)
+            }
         }
 
         if env["PHOTOAPPLE_AUTO_OPEN_PORTRAIT"] == "1" {
@@ -505,6 +511,9 @@ struct PhotoEditorView: View {
             if let rawPreset = env["PHOTOAPPLE_CURVE_PRESET"],
                let preset = ToneCurvePreset(rawValue: rawPreset) {
                 model.applyCurvePreset(preset)
+            } else if model.recipe.curve.isIdentity {
+                // 截图模式默认展示一条可辨识的 S 曲线，避免环境变量值解析失败时拍到未调整面板。
+                model.applyCurvePreset(.sCurve)
             }
             if let rawChannel = env["PHOTOAPPLE_CURVE_CHANNEL"],
                let channel = CurveChannel(rawValue: rawChannel) {

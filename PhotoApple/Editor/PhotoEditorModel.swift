@@ -1033,6 +1033,7 @@ final class PhotoEditorModel {
         updated.rotateQuarterTurns = 0
         updated.flipHorizontal = false
         updated.straighten = 0
+        updated.perspective = PerspectiveSettings()
         applyRecipe(updated, preset: activePreset)
         cropBaseline = nil
     }
@@ -1042,6 +1043,38 @@ final class PhotoEditorModel {
         guard abs(recipe.straighten) > 0.001 else { return }
         var updated = recipe
         updated.straighten = 0
+        applyRecipe(updated, preset: activePreset)
+        cropBaseline = nil
+    }
+
+    func setPerspectiveVertical(_ value: Double) {
+        let clamped = min(max(value, -1), 1)
+        guard abs(recipe.perspective.vertical - clamped) > 0.001 else { return }
+        if cropBaseline == nil {
+            cropBaseline = recipe
+        }
+        var updated = recipe
+        updated.perspective.vertical = clamped
+        recipe = updated
+        rerender()
+    }
+
+    func setPerspectiveHorizontal(_ value: Double) {
+        let clamped = min(max(value, -1), 1)
+        guard abs(recipe.perspective.horizontal - clamped) > 0.001 else { return }
+        if cropBaseline == nil {
+            cropBaseline = recipe
+        }
+        var updated = recipe
+        updated.perspective.horizontal = clamped
+        recipe = updated
+        rerender()
+    }
+
+    func resetPerspective() {
+        guard recipe.perspective.isEnabled else { return }
+        var updated = recipe
+        updated.perspective = PerspectiveSettings()
         applyRecipe(updated, preset: activePreset)
         cropBaseline = nil
     }

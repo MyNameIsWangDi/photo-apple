@@ -24,6 +24,7 @@ nonisolated enum LUTCubeExporter {
         color.rotateQuarterTurns = 0
         color.flipHorizontal = false
         color.straighten = 0
+        color.perspective = PerspectiveSettings()
         color.clarity = 0
         color.glow = 0
         color.sharpness = 0
