@@ -113,6 +113,19 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
     /// 裁剪终点（秒，源时间轴）；nil 表示使用整段视频时长。
     var trimEnd: Double? = nil
     var isMuted: Bool = false
+    /// 变速倍率：0.5× 慢动作、1× 原速、1.5× / 2× 快进；预览与导出保持一致。
+    var speed: Double = 1
+
+    /// 界面提供的常用变速档位。
+    static let speedOptions: [Double] = [0.5, 1, 1.5, 2]
+    static let speedRange: ClosedRange<Double> = 0.25...4
+
+    var hasSpeedChange: Bool { abs(speed - 1) > 0.001 }
+
+    /// 倍率文本，例如 “0.5×”“1×”“1.5×”“2×”。
+    var speedLabel: String {
+        String(format: "%g×", speed)
+    }
 
     var hasLogConversion: Bool { logProfile != nil && logStrength > 0.001 }
     var hasLUT: Bool { lutID != nil && lutIntensity > 0.001 }
@@ -165,6 +178,7 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
         copy.logTint = min(max(logTint, -1), 1)
         copy.logStrength = min(max(logStrength, 0), 1)
         copy.lutIntensity = min(max(lutIntensity, 0), 1)
+        copy.speed = min(max(speed, Self.speedRange.lowerBound), Self.speedRange.upperBound)
 
         let minimumSpan = min(0.3, total)
         copy.trimStart = min(max(trimStart, 0), max(total - minimumSpan, 0))
@@ -184,9 +198,10 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
         return (start, min(max(end, start + 0.1), max(duration, start + 0.1)))
     }
 
+    /// 成片时长（秒）：源时间轴裁剪跨度按变速倍率折算。
     var trimmedDuration: Double {
         guard let trimEnd else { return 0 }
-        return max(trimEnd - trimStart, 0)
+        return max(trimEnd - trimStart, 0) / max(speed, 0.01)
     }
 }
 extension LOGTool {

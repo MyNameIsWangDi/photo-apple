@@ -296,14 +296,15 @@ struct VideoEditorView: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("video-time")
 
-            if model.isTrimmed {
-                Text("裁剪 \(formatTime(model.trimmedDuration))")
+            if model.isTrimmed || model.recipe.hasSpeedChange {
+                Text(playbackBadgeText)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(EditorPalette.yellow)
                     .padding(.horizontal, 6)
                     .frame(height: 22)
                     .background(EditorPalette.yellow.opacity(0.12))
                     .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityIdentifier(model.recipe.hasSpeedChange ? "video-speed-badge" : "video-trim-badge")
             }
 
             timelineScrubber
@@ -316,6 +317,23 @@ struct VideoEditorView: View {
         }
         .disabled(model.player == nil)
         .opacity(model.player == nil ? 0.45 : 1)
+    }
+
+    /// 播放条上的状态胶囊：裁剪、静音与变速合并显示，避免挤占时间轴宽度。
+    private var playbackBadgeText: String {
+        var parts: [String] = []
+        let startTrimmed = model.recipe.trimStart > 0.05
+        let endTrimmed = abs(model.trimEnd - model.duration) > 0.05
+        if startTrimmed || endTrimmed {
+            parts.append("裁剪 \(formatTime(model.trimmedDuration))")
+        }
+        if model.recipe.isMuted {
+            parts.append("静音")
+        }
+        if model.recipe.hasSpeedChange {
+            parts.append(model.speedLabel)
+        }
+        return parts.joined(separator: " · ")
     }
 
     private var timelineScrubber: some View {
@@ -650,6 +668,22 @@ struct VideoEditorView: View {
                 }
                 Spacer(minLength: 0)
                 Button {
+                    model.exportLookCube()
+                } label: {
+                    Text("导出 .cube")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(EditorPalette.yellow)
+                        .frame(height: 26)
+                        .padding(.horizontal, 4)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.recipe.hasColorEdits)
+                .opacity(model.recipe.hasColorEdits ? 1 : 0.35)
+                .accessibilityIdentifier("video-lut-export")
+                .accessibilityLabel("导出当前调色为 LUT")
+
+                Button {
                     showsImporter = true
                 } label: {
                     Label("导入 .cube", systemImage: "plus")
@@ -736,15 +770,58 @@ struct VideoEditorView: View {
                     }
                 }
             } else {
-                Text("点选 LUT 即可实时预览，选中后可调强度；支持导入标准 .cube 文件")
+                Text("点选 LUT 即可实时预览，选中后可调强度；支持导入 / 导出标准 .cube 文件")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: 30)
             }
+
+            if let url = model.exportedCubeURL {
+                videoCubeShareRow(url: url)
+            }
         }
         .animation(.snappy(duration: 0.2), value: model.recipe.lutID)
+        .animation(.snappy(duration: 0.2), value: model.exportedCubeURL)
+    }
+
+    /// 导出 .cube 后的内联分享行：与照片编辑器一致，使用系统分享面板保存到“文件”。
+    private func videoCubeShareRow(url: URL) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.green)
+            Text(url.lastPathComponent)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.78))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            ShareLink(item: url) {
+                Text("分享")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(EditorPalette.yellow)
+                    .frame(height: 26)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("video-lut-share")
+            Button {
+                model.clearExportedCube()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .frame(width: 26, height: 26)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("清除导出的 LUT")
+            .accessibilityIdentifier("video-lut-clear")
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 30)
+        .background(Color.white.opacity(0.05))
     }
 
     private func previewSquare(_ image: UIImage, side: CGFloat) -> UIImage {
@@ -993,6 +1070,32 @@ struct VideoEditorView: View {
                     .frame(width: 50, alignment: .trailing)
             }
 
+            HStack(spacing: 6) {
+                Text("速度")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.68))
+                    .frame(width: 30, alignment: .leading)
+                ForEach(VideoEditRecipe.speedOptions, id: \.self) { option in
+                    let isSelected = abs(model.recipe.speed - option) < 0.001
+                    Button {
+                        model.setSpeed(option)
+                        Haptics.selection()
+                    } label: {
+                        Text(String(format: "%g×", option))
+                            .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
+                            .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.74))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 28)
+                            .background(isSelected ? EditorPalette.yellow : Color.white.opacity(0.07))
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("速度 \(String(format: "%g×", option))")
+                    .accessibilityIdentifier("video-speed-\(String(format: "%g", option))")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+
             HStack(spacing: 8) {
                 Button {
                     model.toggleMute()
@@ -1012,17 +1115,18 @@ struct VideoEditorView: View {
                 Button {
                     model.resetTrim()
                 } label: {
-                    Label("重置裁剪", systemImage: "arrow.counterclockwise")
+                    Label("重置", systemImage: "arrow.counterclockwise")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(model.isTrimmed ? Color.white.opacity(0.86) : Color.white.opacity(0.28))
+                        .foregroundStyle(model.hasTrimEdits ? Color.white.opacity(0.86) : Color.white.opacity(0.28))
                         .padding(.horizontal, 10)
                         .frame(height: 32)
                         .background(Color.white.opacity(0.07))
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .disabled(!model.isTrimmed)
-                .accessibilityLabel("重置裁剪")
+                .disabled(!model.hasTrimEdits)
+                .accessibilityLabel("重置裁剪与速度")
+                .accessibilityIdentifier("video-trim-reset")
 
                 Spacer(minLength: 0)
 
@@ -1030,6 +1134,7 @@ struct VideoEditorView: View {
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.68))
                     .monospacedDigit()
+                    .accessibilityIdentifier("video-output-duration")
             }
         }
     }
@@ -1082,6 +1187,9 @@ struct VideoEditorView: View {
         }
         if let raw = env["PHOTOAPPLE_VIDEO_TRIM_END"], let value = Double(raw) {
             model.setTrimEnd(value)
+        }
+        if let raw = env["PHOTOAPPLE_VIDEO_SPEED"], let value = Double(raw) {
+            model.setSpeed(value)
         }
         if let raw = env["PHOTOAPPLE_VIDEO_AT"], let value = Double(raw) {
             model.seek(to: value)
