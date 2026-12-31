@@ -7,12 +7,17 @@ on:
       - .github/workflows/v14-sync.yml
   workflow_dispatch:
 
+concurrency:
+  group: v14-sync
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,7 +27,7 @@ jobs:
       - name: Apply V14 patch tarball
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/v14-files.tar.gz "https://aka.doubaocdn.com/s/I3JzNDQ8jn"
+          curl -4 -fsSL --max-time 60 --retry 2 -o /tmp/v14-files.tar.gz "https://aka.doubaocdn.com/s/I3JzNDQ8jn"
           tar -xzf /tmp/v14-files.tar.gz -C .
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
