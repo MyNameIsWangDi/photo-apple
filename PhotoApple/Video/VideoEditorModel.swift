@@ -54,6 +54,8 @@ final class VideoEditorModel {
     var importedLUTs: [ImportedLUT] = []
     var lutThumbnails: [String: UIImage] = [:]
     var sourceImage: UIImage?
+    /// 已导出的 .cube 文件地址；任何配方改动都会清空，避免分享过期文件。
+    var exportedCubeURL: URL?
 
     var player: AVPlayer?
     var playerItem: AVPlayerItem?
@@ -88,10 +90,13 @@ final class VideoEditorModel {
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
     var trimEnd: Double { recipe.trimEnd ?? duration }
-    var trimmedDuration: Double { max(trimEnd - recipe.trimStart, 0) }
+    /// 成片时长（秒）：源时间轴跨度按倍率折算。
+    var trimmedDuration: Double { max(trimEnd - recipe.trimStart, 0) / max(recipe.speed, 0.01) }
     var isTrimmed: Bool {
         recipe.trimStart > 0.05 || abs(trimEnd - duration) > 0.05 || recipe.isMuted
     }
+    var hasTrimEdits: Bool { isTrimmed || recipe.hasSpeedChange }
+    var speedLabel: String { recipe.speedLabel }
     var previewTime: Double {
         guard let player else { return recipe.trimStart }
         let seconds = player.currentTime().seconds
@@ -131,6 +136,7 @@ final class VideoEditorModel {
 
         let item = AVPlayerItem(asset: loadedAsset)
         item.videoComposition = VideoExportPipeline.makeVideoComposition(for: loadedAsset, recipeBox: recipeBox)
+        item.audioTimePitchAlgorithm = .timeDomain
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.pause()
         newPlayer.isMuted = recipe.isMuted
@@ -160,7 +166,7 @@ final class VideoEditorModel {
                 seek(to: recipe.trimStart)
             }
             player.isMuted = recipe.isMuted
-            player.play()
+            player.playImmediately(atRate: Float(recipe.speed))
             isPlaying = true
         }
     }
@@ -234,6 +240,7 @@ final class VideoEditorModel {
         // 连续拖动滑杆或时间轴时如果仍处于“原片对比”，预览会看起来毫无变化；
         // 任何新的编辑动作都自动退出对比并回到编辑结果。
         showsOriginal = false
+        invalidateExportedCube()
         recipe = clamped
         refreshFilterBox()
     }
@@ -241,9 +248,14 @@ final class VideoEditorModel {
     private func applyRecipe(_ newRecipe: VideoEditRecipe) {
         let clamped = newRecipe.clamped(duration: duration)
         guard clamped != recipe else { return }
+        let speedChanged = abs(clamped.speed - recipe.speed) > 0.001
         recipe = clamped
+        invalidateExportedCube()
         showsOriginal = false
         refreshFilterBox()
+        if speedChanged, isPlaying, let player {
+            player.rate = Float(recipe.speed)
+        }
         if currentTime < recipe.trimStart || currentTime > trimEnd + 0.05 {
             seek(to: recipe.trimStart)
         }
@@ -256,6 +268,7 @@ final class VideoEditorModel {
             neutral.trimStart = recipe.trimStart
             neutral.trimEnd = recipe.trimEnd
             neutral.isMuted = recipe.isMuted
+            neutral.speed = recipe.speed
             recipeBox.update(neutral)
         } else {
             recipeBox.update(recipe)
@@ -387,6 +400,33 @@ final class VideoEditorModel {
         }
     }
 
+    /// 导出当前 LOG 还原 + LUT + 主调色的 3D LUT（.cube），裁剪 / 变速 / 静音不参与导出。
+    func exportLookCube() {
+        guard recipe.hasColorEdits else {
+            statusMessage = "当前没有 LOG 还原或调色可导出"
+            return
+        }
+        do {
+            let url = try LUTCubeExporter.exportCube(recipe: recipe.colorRecipe())
+            exportedCubeURL = url
+            statusMessage = "已导出 \(url.lastPathComponent)，点「分享」保存到文件"
+        } catch {
+            errorMessage = "导出 LUT 失败：\(error.localizedDescription)"
+        }
+    }
+
+    func clearExportedCube() {
+        invalidateExportedCube()
+    }
+
+    /// 配方改动或手动清除后，同时移除已导出的 .cube 与提示，避免分享到过期文件。
+    private func invalidateExportedCube() {
+        exportedCubeURL = nil
+        if let message = statusMessage, message.hasPrefix("已导出") {
+            statusMessage = nil
+        }
+    }
+
     func deleteImportedLUT(_ id: UUID) {
         let listID = id.uuidString
         let wasSelected = recipe.lutID == listID
@@ -442,11 +482,18 @@ final class VideoEditorModel {
         commitChange(updated)
     }
 
+    func setSpeed(_ value: Double) {
+        var updated = recipe
+        updated.speed = min(max(value, VideoEditRecipe.speedRange.lowerBound), VideoEditRecipe.speedRange.upperBound)
+        commitChange(updated)
+    }
+
     func resetTrim() {
         var updated = recipe
         updated.trimStart = 0
         updated.trimEnd = duration
         updated.isMuted = false
+        updated.speed = 1
         commitChange(updated)
     }
 

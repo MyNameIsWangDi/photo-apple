@@ -201,6 +201,13 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(tealLUT.waitForExistence(timeout: 20), "LUT 分区应展示内置 LUT 缩略图")
         tealLUT.tap()
 
+        let exportCube = app.buttons["video-lut-export"]
+        XCTAssertTrue(exportCube.waitForExistence(timeout: 8), "视频 LUT 分区应提供导出 .cube 入口")
+        exportCube.tap()
+        let cubeShareByID = app.buttons["video-lut-share"]
+        let cubeShareByLabel = app.buttons["分享"]
+        XCTAssertTrue(cubeShareByID.waitForExistence(timeout: 25) || cubeShareByLabel.exists, "导出 .cube 后应出现内联分享入口")
+
         // 对比原片是临时查看状态：继续调参数时应自动回到编辑结果，避免“拖滑杆没反应”。
         app.buttons["video-compare"].tap()
         XCTAssertTrue(app.buttons["退出原片对比"].waitForExistence(timeout: 6), "点按对比后应进入原片查看状态")
@@ -208,9 +215,22 @@ final class FeatureFlowUITests: XCTestCase {
         XCTAssertTrue(intensity.waitForExistence(timeout: 8), "选择 LUT 后应出现强度滑杆")
         intensity.adjust(toNormalizedSliderPosition: 0.45)
         XCTAssertTrue(app.buttons["对比原片"].waitForExistence(timeout: 6), "继续调整参数应自动退出原片对比")
+        XCTAssertFalse(app.buttons["video-lut-share"].exists, "配方改动后应清除过期的 .cube 分享行")
 
         app.buttons["video-tab-trim"].tap()
         XCTAssertTrue(app.buttons["video-mute"].waitForExistence(timeout: 8), "裁剪分区应内联提供静音开关")
+        let outputBefore = app.staticTexts["video-output-duration"]
+        XCTAssertTrue(outputBefore.waitForExistence(timeout: 6), "裁剪分区应显示成片时长")
+        let beforeDuration = outputBefore.label
+        let speed15 = app.buttons["video-speed-1.5"]
+        XCTAssertTrue(speed15.waitForExistence(timeout: 6), "裁剪分区应提供 0.5× / 1× / 1.5× / 2× 变速档位")
+        speed15.tap()
+        let speedBadge = app.staticTexts["video-speed-badge"]
+        XCTAssertTrue(speedBadge.waitForExistence(timeout: 6), "变速后播放条应显示倍率标识")
+        XCTAssertEqual(speedBadge.label, "1.5×")
+        let afterDuration = app.staticTexts["video-output-duration"].label
+        XCTAssertNotEqual(afterDuration, beforeDuration, "1.5× 变速后成片时长应按倍率折算")
+        XCTAssertFalse(afterDuration.contains("0:03"), "3 秒视频 1.5× 后成片应短于原片，当前：\(afterDuration)")
         app.buttons["video-mute"].tap()
         app.buttons["video-close"].tap()
     }

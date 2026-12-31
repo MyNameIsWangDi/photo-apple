@@ -368,6 +368,40 @@ struct LUTAndLogTests {
         #expect(output.extent == input.extent)
     }
 
+    @Test func videoRecipeSpeedClampingAndOutputDuration() {
+        var recipe = VideoEditRecipe()
+        #expect(!recipe.hasSpeedChange)
+        #expect(recipe.speedLabel == "1×")
+        #expect(VideoEditRecipe.speedOptions == [0.5, 1, 1.5, 2])
+
+        // 源时间轴 0.5–2.5s 共 2 秒：2× 快进后成片 1 秒，0.5× 慢放后成片 4 秒。
+        recipe.trimStart = 0.5
+        recipe.trimEnd = 2.5
+        recipe.speed = 2
+        #expect(recipe.hasSpeedChange)
+        #expect(recipe.speedLabel == "2×")
+        #expect(abs(recipe.trimmedDuration - 1.0) < 0.0001)
+
+        let fast = recipe.clamped(duration: 3.0)
+        #expect(fast.speed == 2)
+        #expect(abs(fast.trimmedDuration - 1.0) < 0.0001)
+
+        recipe.speed = 0.5
+        #expect(abs(recipe.clamped(duration: 3.0).trimmedDuration - 4.0) < 0.0001)
+
+        // 超出范围的倍率会被钳制到 0.25×…4×。
+        recipe.speed = 0.01
+        #expect(recipe.clamped(duration: 3.0).speed == 0.25)
+        recipe.speed = 99
+        #expect(recipe.clamped(duration: 3.0).speed == 4)
+
+        // 变速不参与 .cube 导出映射。
+        var mapped = recipe
+        mapped.speed = 2
+        mapped.exposure = 0.4
+        #expect(mapped.colorRecipe().exposure == 0.4)
+    }
+
     @Test func videoGradeToolsAreComplete() {
         #expect(VideoGradeTool.allCases.count == 6)
         var recipe = VideoEditRecipe()

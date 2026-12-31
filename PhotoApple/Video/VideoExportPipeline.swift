@@ -57,12 +57,13 @@ nonisolated enum VideoExportPipeline {
         }
     }
 
-    /// 生成带裁剪范围与静音设置的视频合成。
+    /// 生成带裁剪范围、变速与静音设置的视频合成。
     static func makeComposition(
         asset: AVAsset,
         start: Double,
         end: Double,
-        isMuted: Bool
+        isMuted: Bool,
+        speed: Double = 1
     ) async throws -> AVMutableComposition {
         let composition = AVMutableComposition()
         let assetDuration = try await asset.load(.duration)
@@ -98,6 +99,14 @@ nonisolated enum VideoExportPipeline {
                 try? compositionAudio.insertTimeRange(range, of: sourceAudio, at: .zero)
             }
         }
+
+        // 变速：压缩或拉伸整条合成的时间轴，视频与音频保持同步。
+        let clampedSpeed = min(max(speed, VideoEditRecipe.speedRange.lowerBound), VideoEditRecipe.speedRange.upperBound)
+        if abs(clampedSpeed - 1) > 0.001 {
+            let fullRange = CMTimeRange(start: .zero, duration: composition.duration)
+            let scaledDuration = CMTimeMultiplyByFloat64(composition.duration, multiplier: 1.0 / clampedSpeed)
+            composition.scaleTimeRange(fullRange, toDuration: scaledDuration)
+        }
         return composition
     }
 
@@ -110,7 +119,8 @@ nonisolated enum VideoExportPipeline {
             asset: asset,
             start: range.start,
             end: range.end,
-            isMuted: trimmed.isMuted
+            isMuted: trimmed.isMuted,
+            speed: trimmed.speed
         )
         let box = VideoRecipeBox(trimmed)
         let videoComposition = makeVideoComposition(for: composition, recipeBox: box)
@@ -127,6 +137,16 @@ nonisolated enum VideoExportPipeline {
         try? FileManager.default.removeItem(at: outputURL)
         session.videoComposition = videoComposition
         session.shouldOptimizeForNetworkUse = false
+
+        // 变速后仍保持人声音高，避免快进时变成尖细的“磁带声”。
+        if abs(trimmed.speed - 1) > 0.001,
+           let audioTrack = composition.tracks(withMediaType: .audio).first {
+            let inputParameters = AVMutableAudioMixInputParameters(track: audioTrack)
+            inputParameters.audioTimePitchAlgorithm = .timeDomain
+            let audioMix = AVMutableAudioMix()
+            audioMix.inputParameters = [inputParameters]
+            session.audioMix = audioMix
+        }
 
         do {
             try await session.export(to: outputURL, as: .mp4)
