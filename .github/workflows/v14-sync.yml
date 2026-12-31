@@ -1,0 +1,31 @@
+name: V14 sync
+
+on:
+  push:
+    branches: [v14-sync]
+    paths:
+      - .github/workflows/v14-sync.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v14-sync
+          fetch-depth: 0
+
+      - name: Apply V14 patch tarball
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/v14-files.tar.gz "https://aka.doubaocdn.com/s/I3JzNDQ8jn"
+          tar -xzf /tmp/v14-files.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "V14: 视频工作台支持 0.5x-2x 变速与 cube 导出"
+          git push origin HEAD:v14-sync
