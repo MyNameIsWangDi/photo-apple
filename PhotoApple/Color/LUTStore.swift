@@ -190,6 +190,16 @@ nonisolated final class LUTStore: @unchecked Sendable {
         return payload
     }
 
+    /// 照片曲线（RGB 主曲线 + 分通道曲线）的动态立方体负载。
+    func curvePayload(settings: ToneCurveSettings) -> CubePayload? {
+        guard !settings.isIdentity else { return nil }
+        let key = "curve.\(settings.cacheKey)"
+        if let cached = cachedPayload(key) { return cached }
+        let payload = ToneCurveCubeBuilder.makePayload(settings: settings)
+        storePayload(payload, key: key)
+        return payload
+    }
+
     /// LOG 还原（曲线解码 + 曝光/白平衡 + 色域矩阵 + Rec.709 编码 + 还原强度）的动态立方体负载。
     func logPayload(
         profile: LogProfile,

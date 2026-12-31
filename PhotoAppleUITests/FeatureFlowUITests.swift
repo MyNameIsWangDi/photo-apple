@@ -300,6 +300,41 @@ final class FeatureFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhotoEditorCurvePanelAppliesPresetAndChannel() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        let curveMode = app.buttons["色彩曲线"]
+        XCTAssertTrue(curveMode.waitForExistence(timeout: 8), "内联工作台应提供色彩曲线模式")
+        curveMode.tap()
+
+        let state = app.staticTexts["curve-state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 10), "曲线面板应显示调整状态")
+        XCTAssertEqual(state.label, "未调整")
+
+        let sCurve = app.buttons["curve-preset-sCurve"]
+        XCTAssertTrue(sCurve.waitForExistence(timeout: 8), "曲线面板应提供一键预设")
+        sCurve.tap()
+        XCTAssertEqual(state.label, "已调整", "套用 S 曲线后状态应变为已调整")
+
+        let red = app.buttons["curve-channel-red"]
+        XCTAssertTrue(red.waitForExistence(timeout: 6), "曲线面板应可切换到红通道")
+        red.tap()
+        XCTAssertTrue(red.isSelected, "点按后红通道应处于选中态")
+
+        let master = app.buttons["curve-channel-master"]
+        XCTAssertTrue(master.exists)
+        master.tap()
+
+        let reset = app.buttons["curve-reset"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        XCTAssertEqual(state.label, "未调整", "重置主曲线后应恢复线性")
+
+        app.buttons["editor-close"].tap()
+    }
+
+    @MainActor
     func testCameraVideoModeShowsInlineLogToggle() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PHOTOAPPLE_SCREENSHOT_MODE"] = "1"
