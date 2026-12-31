@@ -118,7 +118,7 @@ nonisolated struct CurveChannelSettings: Codable, Equatable, Sendable {
     }
 
     mutating func reset() {
-        points = Self.identityPoints
+        points = CurvePoint.identityPoints
     }
 
     func value(at input: Double) -> Double {
