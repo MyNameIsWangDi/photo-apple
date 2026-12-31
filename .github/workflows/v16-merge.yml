@@ -21,7 +21,7 @@ jobs:
       - name: Apply V16 patch
         run: |
           set -euo pipefail
-          if git log -1 --format=%s | grep -q 'HSV\|HSL\|V16'; then echo 'already applied'; exit 0; fi
+          if git log -1 --format=%s | grep -q '^feat(editor):'; then echo 'already applied'; exit 0; fi
           curl -sL --retry 3 -o /tmp/v16patch.tar.gz "https://aka.doubaocdn.com/s/iEFV7HH21U"
           tar -xzf /tmp/v16patch.tar.gz -C .
           git config user.name "github-actions[bot]"
