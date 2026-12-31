@@ -238,6 +238,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var vignette: Double = 0        // 0...1
     var grain: Double = 0           // 0...1
     var fade: Double = 0            // 0...1，胶片褪色/抬黑
+    var curve = ToneCurveSettings() // V15：RGB 主曲线 + 红/绿/蓝分通道曲线
     var cropAspect: CropAspect = .original
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
@@ -267,6 +268,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case exposure, contrast, saturation, vibrance, temperature, tint
         case highlights, shadows, clarity, glow, sharpness, hue, vignette, grain, fade
+        case curve
         case cropAspect, rotateQuarterTurns, flipHorizontal, straighten
         case watermark, portrait, overlays
         case lutID, lutIntensity, logProfile, logExposure, logTemperature, logTint, logStrength
@@ -290,6 +292,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         vignette = try container.decodeIfPresent(Double.self, forKey: .vignette) ?? 0
         grain = try container.decodeIfPresent(Double.self, forKey: .grain) ?? 0
         fade = try container.decodeIfPresent(Double.self, forKey: .fade) ?? 0
+        curve = try container.decodeIfPresent(ToneCurveSettings.self, forKey: .curve) ?? ToneCurveSettings()
         cropAspect = try container.decodeIfPresent(CropAspect.self, forKey: .cropAspect) ?? .original
         rotateQuarterTurns = try container.decodeIfPresent(Int.self, forKey: .rotateQuarterTurns) ?? 0
         flipHorizontal = try container.decodeIfPresent(Bool.self, forKey: .flipHorizontal) ?? false
@@ -311,6 +314,9 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
 
     /// 是否启用了 LOG 还原。
     var hasLogConversion: Bool { logProfile != nil && logStrength > 0.001 }
+
+    /// 是否调整了曲线（主曲线或分通道曲线）。
+    var hasCurve: Bool { !curve.isIdentity }
 
     /// 是否使用了 LUT / LOG 专业色彩管线。
     var hasProColorLook: Bool { hasLUT || hasLogConversion }
@@ -345,6 +351,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && vignette == 0
             && grain == 0
             && fade == 0
+            && !hasCurve
             && !hasCropOrRotation
             && !hasWatermark
             && !hasPortrait
@@ -604,6 +611,11 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             if let output = curve.outputImage {
                 image = output
             }
+        }
+
+        // V15：曲线位于基础影调与褪色之后、创意 LUT 之前，支持导出 .cube。
+        if hasCurve, let payload = LUTStore.shared.curvePayload(settings: curve) {
+            image = CubeRenderer.apply(payload, to: image)
         }
 
         // V10：创意 LUT 位于主调色之后、胶片颗粒等物理质感之前。

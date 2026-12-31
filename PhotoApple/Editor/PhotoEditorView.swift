@@ -77,7 +77,7 @@ struct PhotoEditorView: View {
     private func flashCompareHint() {
         compareHintTask?.cancel()
         // 水印、裁剪、文字模式各有自己的状态提示，不再叠加对比提示。
-        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut else {
+        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut || model.activeMode == .curves else {
             showsCompareHint = false
             return
         }
@@ -131,6 +131,8 @@ struct PhotoEditorView: View {
             model.endOverlayEditing()
         case .lut:
             model.endLUTEditing()
+        case .curves:
+            model.endCurveEditing()
         default:
             break
         }
@@ -369,6 +371,8 @@ struct PhotoEditorView: View {
                 TextPanel(model: model, draftText: $draftText)
             case .lut:
                 LUTPanel(model: model)
+            case .curves:
+                CurvePanel(model: model)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -488,6 +492,19 @@ struct PhotoEditorView: View {
             switchMode(.adjust)
             if let rawTool = env["PHOTOAPPLE_ADJUST_TOOL"], let tool = EditTool(rawValue: rawTool) {
                 model.selectedTool = tool
+            }
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_CURVES"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.curves)
+            if let rawPreset = env["PHOTOAPPLE_CURVE_PRESET"],
+               let preset = ToneCurvePreset(rawValue: rawPreset) {
+                model.applyCurvePreset(preset)
+            }
+            if let rawChannel = env["PHOTOAPPLE_CURVE_CHANNEL"],
+               let channel = CurveChannel(rawValue: rawChannel) {
+                model.selectCurveChannel(channel)
             }
         }
 
