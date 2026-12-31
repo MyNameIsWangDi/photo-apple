@@ -1,0 +1,35 @@
+name: V15 Sync
+
+on:
+  push:
+    branches: [v15-sync]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: v15-sync
+          fetch-depth: 0
+
+      - name: Apply V15 patch and push to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -sL --retry 3 -o /tmp/v15-files.tar.gz "https://aka.doubaocdn.com/s/Q3DkSFCrHS"
+          tar -xzf /tmp/v15-files.tar.gz -C .
+          rm -f .github/workflows/v15-sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "V15: 照片编辑器新增色彩曲线（RGB + 分通道、5 控制点、预设、.cube 导出）"
+          git push origin HEAD:main
+          gh workflow run ios.yml --ref main
