@@ -64,7 +64,7 @@ struct HSLTests {
         let cubeRed = sample(cube, r: 16, g: 0, b: 0)
         #expect(abs(cubeRed.x - 0.5) < 0.01)
         let cubeGreen = sample(cube, r: 0, g: 16, b: 0)
-        #expect(abs(cubeGreen.g - 1) < 0.01)
+        #expect(abs(cubeGreen.y - 1) < 0.01)
     }
 
     @Test func hueShiftRotatesRedTowardOrange() {
