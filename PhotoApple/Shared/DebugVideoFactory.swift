@@ -45,9 +45,10 @@ nonisolated enum DebugVideoFactory {
 
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         for frame in 0..<frameCount {
+            // 模拟器高负载时编码器可能短暂未就绪；最多等 10 秒，避免样张视频被截短成几帧。
             var waited = 0
-            while !input.isReadyForMoreMediaData && waited < 200 {
-                Thread.sleep(forTimeInterval: 0.003)
+            while !input.isReadyForMoreMediaData && waited < 2000 {
+                Thread.sleep(forTimeInterval: 0.005)
                 waited += 1
             }
             guard input.isReadyForMoreMediaData else { break }

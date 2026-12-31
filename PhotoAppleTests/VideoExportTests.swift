@@ -19,6 +19,8 @@ struct VideoExportTests {
         recipe.lutIntensity = 0.8
 
         let asset = AVURLAsset(url: sourceURL)
+        let sourceDuration = CMTimeGetSeconds(try await asset.load(.duration))
+        #expect(sourceDuration > 2.8, "测试样张应为完整 3 秒，当前：\(sourceDuration)")
         let outputURL = try await VideoExportPipeline.export(asset: asset, recipe: recipe)
         defer { try? FileManager.default.removeItem(at: outputURL) }
 
