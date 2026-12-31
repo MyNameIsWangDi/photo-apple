@@ -13,6 +13,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     case watermark
     case text
     case lut
+    case curves
 
     var id: String { rawValue }
 
@@ -25,6 +26,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .watermark: return "水印"
         case .text: return "文字"
         case .lut: return "LUT"
+        case .curves: return "曲线"
         }
     }
 
@@ -37,6 +39,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .watermark: return "rectangle.inset.filled"
         case .text: return "text.alignleft"
         case .lut: return "cube.transparent"
+        case .curves: return "chart.line.uptrend.xyaxis"
         }
     }
 
@@ -50,6 +53,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .watermark: return "添加水印边框"
         case .text: return "文字与贴纸"
         case .lut: return "LUT 与 LOG"
+        case .curves: return "色彩曲线"
         }
     }
 }
@@ -289,6 +293,7 @@ final class PhotoEditorModel {
     var lutThumbnails: [String: UIImage] = [:]
     var importedLUTs: [ImportedLUT] = []
     var selectedLOGTool: LOGTool = .exposure
+    var selectedCurveChannel: CurveChannel = .master
     var exportedCubeURL: URL?
     var lutStatusMessage: String?
 
@@ -352,6 +357,7 @@ final class PhotoEditorModel {
     private var cropBaseline: EditRecipe?
     private var overlayBaseline: EditRecipe?
     private var lutBaseline: EditRecipe?
+    private var curveBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -597,6 +603,65 @@ final class PhotoEditorModel {
 
     func clearExportedCube() {
         exportedCubeURL = nil
+    }
+
+    // MARK: - Tone curve
+
+    func selectCurveChannel(_ channel: CurveChannel) {
+        guard selectedCurveChannel != channel else { return }
+        selectedCurveChannel = channel
+        Haptics.selection()
+    }
+
+    /// 开始一段曲线拖动：整段拖动只生成一条撤销记录，并且不打断当前滤镜预设的高亮。
+    func beginCurveEditing() {
+        if curveBaseline == nil {
+            curveBaseline = recipe
+        }
+    }
+
+    /// 更新当前通道的单个控制点并实时重绘预览。
+    func setCurvePoint(index: Int, x: Double, y: Double) {
+        if curveBaseline == nil {
+            curveBaseline = recipe
+        }
+        var updated = recipe
+        guard updated.curve.setPoint(channel: selectedCurveChannel, index: index, x: x, y: y) else { return }
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func endCurveEditing() {
+        guard let baseline = curveBaseline else { return }
+        curveBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    func resetCurveChannel() {
+        let baseline = recipe
+        var updated = recipe
+        updated.curve.reset(selectedCurveChannel)
+        guard updated != recipe else { return }
+        curveBaseline = nil
+        recordHistory(from: baseline)
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+        statusMessage = "已重置\(selectedCurveChannel.title)曲线"
+    }
+
+    func applyCurvePreset(_ preset: ToneCurvePreset) {
+        let baseline = recipe
+        var updated = recipe
+        updated.curve.applyPreset(preset)
+        guard updated != recipe else { return }
+        curveBaseline = nil
+        recordHistory(from: baseline)
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+        statusMessage = preset == .linear ? "曲线已还原为线性" : "已套用「\(preset.title)」曲线"
     }
 
     // MARK: - Adjustments
@@ -979,6 +1044,7 @@ final class PhotoEditorModel {
         cropBaseline = nil
         overlayBaseline = nil
         lutBaseline = nil
+        curveBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -995,6 +1061,7 @@ final class PhotoEditorModel {
         cropBaseline = nil
         overlayBaseline = nil
         lutBaseline = nil
+        curveBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -1031,6 +1098,7 @@ final class PhotoEditorModel {
         cropBaseline = nil
         overlayBaseline = nil
         lutBaseline = nil
+        curveBaseline = nil
         exportedCubeURL = nil
         recipe = newRecipe
         activePreset = preset
