@@ -200,6 +200,16 @@ nonisolated final class LUTStore: @unchecked Sendable {
         return payload
     }
 
+    /// 照片分色（八条色相带的色相 / 饱和度 / 明度）的动态立方体负载。
+    func hslPayload(settings: HSLSettings) -> CubePayload? {
+        guard !settings.isIdentity else { return nil }
+        let key = "hsl.\(settings.cacheKey)"
+        if let cached = cachedPayload(key) { return cached }
+        let payload = HSLCubeBuilder.makePayload(settings: settings)
+        storePayload(payload, key: key)
+        return payload
+    }
+
     /// LOG 还原（曲线解码 + 曝光/白平衡 + 色域矩阵 + Rec.709 编码 + 还原强度）的动态立方体负载。
     func logPayload(
         profile: LogProfile,

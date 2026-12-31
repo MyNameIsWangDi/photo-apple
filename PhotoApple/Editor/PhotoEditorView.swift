@@ -77,7 +77,7 @@ struct PhotoEditorView: View {
     private func flashCompareHint() {
         compareHintTask?.cancel()
         // 水印、裁剪、文字模式各有自己的状态提示，不再叠加对比提示。
-        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut || model.activeMode == .curves else {
+        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut || model.activeMode == .curves || model.activeMode == .hsl else {
             showsCompareHint = false
             return
         }
@@ -133,6 +133,8 @@ struct PhotoEditorView: View {
             model.endLUTEditing()
         case .curves:
             model.endCurveEditing()
+        case .hsl:
+            model.endHSLEditing()
         default:
             break
         }
@@ -373,6 +375,8 @@ struct PhotoEditorView: View {
                 LUTPanel(model: model)
             case .curves:
                 CurvePanel(model: model)
+            case .hsl:
+                HSLPanel(model: model)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -505,6 +509,25 @@ struct PhotoEditorView: View {
             if let rawChannel = env["PHOTOAPPLE_CURVE_CHANNEL"],
                let channel = CurveChannel(rawValue: rawChannel) {
                 model.selectCurveChannel(channel)
+            }
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_HSL"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.hsl)
+            if let rawBand = env["PHOTOAPPLE_HSL_BAND"],
+               let band = HSLBand(rawValue: rawBand) {
+                model.selectHSLBand(band)
+            }
+            let rawHue = Double(env["PHOTOAPPLE_HSL_HUE"] ?? "")
+            let rawSaturation = Double(env["PHOTOAPPLE_HSL_SAT"] ?? "")
+            let rawLuminance = Double(env["PHOTOAPPLE_HSL_LUM"] ?? "")
+            if rawHue != nil || rawSaturation != nil || rawLuminance != nil {
+                model.beginHSLEditing()
+                if let hue = rawHue { model.setHSLValue(hue, for: .hue) }
+                if let saturation = rawSaturation { model.setHSLValue(saturation, for: .saturation) }
+                if let luminance = rawLuminance { model.setHSLValue(luminance, for: .luminance) }
+                model.endHSLEditing()
             }
         }
 

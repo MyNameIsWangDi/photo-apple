@@ -239,6 +239,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var grain: Double = 0           // 0...1
     var fade: Double = 0            // 0...1，胶片褪色/抬黑
     var curve = ToneCurveSettings() // V15：RGB 主曲线 + 红/绿/蓝分通道曲线
+    var hsl = HSLSettings()         // V16：八通道分色（红/橙/黄/绿/青/蓝/紫/洋红）
     var cropAspect: CropAspect = .original
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
@@ -268,7 +269,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case exposure, contrast, saturation, vibrance, temperature, tint
         case highlights, shadows, clarity, glow, sharpness, hue, vignette, grain, fade
-        case curve
+        case curve, hsl
         case cropAspect, rotateQuarterTurns, flipHorizontal, straighten
         case watermark, portrait, overlays
         case lutID, lutIntensity, logProfile, logExposure, logTemperature, logTint, logStrength
@@ -293,6 +294,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         grain = try container.decodeIfPresent(Double.self, forKey: .grain) ?? 0
         fade = try container.decodeIfPresent(Double.self, forKey: .fade) ?? 0
         curve = try container.decodeIfPresent(ToneCurveSettings.self, forKey: .curve) ?? ToneCurveSettings()
+        hsl = try container.decodeIfPresent(HSLSettings.self, forKey: .hsl) ?? HSLSettings()
         cropAspect = try container.decodeIfPresent(CropAspect.self, forKey: .cropAspect) ?? .original
         rotateQuarterTurns = try container.decodeIfPresent(Int.self, forKey: .rotateQuarterTurns) ?? 0
         flipHorizontal = try container.decodeIfPresent(Bool.self, forKey: .flipHorizontal) ?? false
@@ -318,8 +320,11 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     /// 是否调整了曲线（主曲线或分通道曲线）。
     var hasCurve: Bool { !curve.isIdentity }
 
-    /// 是否使用了 LUT / LOG 专业色彩管线。
-    var hasProColorLook: Bool { hasLUT || hasLogConversion }
+    /// 是否调整了分色（HSL）。
+    var hasHSL: Bool { !hsl.isIdentity }
+
+    /// 是否使用了 LUT / LOG / 分色等专业色彩管线。
+    var hasProColorLook: Bool { hasLUT || hasLogConversion || hasHSL }
 
     /// 是否进行了裁剪、旋转或镜像。
     var hasCropOrRotation: Bool {
@@ -352,6 +357,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && grain == 0
             && fade == 0
             && !hasCurve
+            && !hasHSL
             && !hasCropOrRotation
             && !hasWatermark
             && !hasPortrait
@@ -615,6 +621,11 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
 
         // V15：曲线位于基础影调与褪色之后、创意 LUT 之前，支持导出 .cube。
         if hasCurve, let payload = LUTStore.shared.curvePayload(settings: curve) {
+            image = CubeRenderer.apply(payload, to: image)
+        }
+
+        // V16：分色（HSL）位于曲线之后、创意 LUT 之前，与曲线一样支持导出 .cube。
+        if hasHSL, let payload = LUTStore.shared.hslPayload(settings: hsl) {
             image = CubeRenderer.apply(payload, to: image)
         }
 

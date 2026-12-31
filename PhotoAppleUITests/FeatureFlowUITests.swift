@@ -335,6 +335,46 @@ final class FeatureFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhotoEditorHSLPanelAdjustsBandAndResets() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        let hslMode = app.buttons["HSL 分色"]
+        XCTAssertTrue(hslMode.waitForExistence(timeout: 8), "内联工作台应提供 HSL 分色模式")
+        hslMode.tap()
+
+        let state = app.staticTexts["hsl-state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 10), "分色面板应显示调整状态")
+        XCTAssertEqual(state.label, "未调整")
+
+        let green = app.buttons["hsl-band-green"]
+        XCTAssertTrue(green.waitForExistence(timeout: 8), "分色面板应列出绿色色相带")
+        green.tap()
+        XCTAssertTrue(green.isSelected, "点按后绿色色相带应处于选中态")
+
+        let saturation = app.sliders["hsl-slider-saturation"]
+        XCTAssertTrue(saturation.waitForExistence(timeout: 6), "分色面板应提供饱和度滑杆")
+        saturation.adjust(toNormalizedSliderPosition: 0.8)
+
+        let adjusted = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "已调整 1"),
+            object: state
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [adjusted], timeout: 6), .completed, "调整分色后状态应显示已调整 1")
+
+        let reset = app.buttons["hsl-reset"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        let resetExpectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "未调整"),
+            object: state
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [resetExpectation], timeout: 6), .completed, "重置当前色相带后应恢复未调整")
+
+        app.buttons["editor-close"].tap()
+    }
+
+    @MainActor
     func testCameraVideoModeShowsInlineLogToggle() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PHOTOAPPLE_SCREENSHOT_MODE"] = "1"

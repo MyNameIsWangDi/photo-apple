@@ -14,6 +14,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     case text
     case lut
     case curves
+    case hsl
 
     var id: String { rawValue }
 
@@ -27,6 +28,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .text: return "文字"
         case .lut: return "LUT"
         case .curves: return "曲线"
+        case .hsl: return "分色"
         }
     }
 
@@ -40,6 +42,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .text: return "text.alignleft"
         case .lut: return "cube.transparent"
         case .curves: return "chart.line.uptrend.xyaxis"
+        case .hsl: return "paintpalette"
         }
     }
 
@@ -54,6 +57,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .text: return "文字与贴纸"
         case .lut: return "LUT 与 LOG"
         case .curves: return "色彩曲线"
+        case .hsl: return "HSL 分色"
         }
     }
 }
@@ -294,6 +298,7 @@ final class PhotoEditorModel {
     var importedLUTs: [ImportedLUT] = []
     var selectedLOGTool: LOGTool = .exposure
     var selectedCurveChannel: CurveChannel = .master
+    var selectedHSLBand: HSLBand = .red
     var exportedCubeURL: URL?
     var lutStatusMessage: String?
 
@@ -358,6 +363,7 @@ final class PhotoEditorModel {
     private var overlayBaseline: EditRecipe?
     private var lutBaseline: EditRecipe?
     private var curveBaseline: EditRecipe?
+    private var hslBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -662,6 +668,64 @@ final class PhotoEditorModel {
         exportedCubeURL = nil
         rerender()
         statusMessage = preset == .linear ? "曲线已还原为线性" : "已套用「\(preset.title)」曲线"
+    }
+
+    // MARK: - HSL color mix
+
+    func selectHSLBand(_ band: HSLBand) {
+        guard selectedHSLBand != band else { return }
+        selectedHSLBand = band
+        Haptics.selection()
+    }
+
+    func beginHSLEditing() {
+        if hslBaseline == nil {
+            hslBaseline = recipe
+        }
+    }
+
+    func setHSLValue(_ value: Double, for channel: HSLChannel) {
+        if hslBaseline == nil {
+            hslBaseline = recipe
+        }
+        var updated = recipe
+        updated.hsl.setValue(value, channel: channel, band: selectedHSLBand)
+        guard updated != recipe else { return }
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
+    func endHSLEditing() {
+        guard let baseline = hslBaseline else { return }
+        hslBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    func resetHSLBand() {
+        let baseline = recipe
+        var updated = recipe
+        updated.hsl.reset(selectedHSLBand)
+        guard updated != recipe else { return }
+        hslBaseline = nil
+        recordHistory(from: baseline)
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+        statusMessage = "已重置\(selectedHSLBand.accessibilityTitle)分色"
+    }
+
+    func resetHSLAll() {
+        let baseline = recipe
+        var updated = recipe
+        updated.hsl.resetAll()
+        guard updated != recipe else { return }
+        hslBaseline = nil
+        recordHistory(from: baseline)
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+        statusMessage = "已重置全部分色"
     }
 
     // MARK: - Adjustments
@@ -1045,6 +1109,7 @@ final class PhotoEditorModel {
         overlayBaseline = nil
         lutBaseline = nil
         curveBaseline = nil
+        hslBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -1062,6 +1127,7 @@ final class PhotoEditorModel {
         overlayBaseline = nil
         lutBaseline = nil
         curveBaseline = nil
+        hslBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -1099,6 +1165,7 @@ final class PhotoEditorModel {
         overlayBaseline = nil
         lutBaseline = nil
         curveBaseline = nil
+        hslBaseline = nil
         exportedCubeURL = nil
         recipe = newRecipe
         activePreset = preset
