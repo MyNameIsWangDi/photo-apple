@@ -26,6 +26,7 @@ nonisolated enum LUTCubeExporter {
         color.straighten = 0
         color.perspective = PerspectiveSettings()
         color.local = LocalAdjustment()
+        color.backdrop = BackdropSettings()
         color.clarity = 0
         color.glow = 0
         color.sharpness = 0

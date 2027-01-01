@@ -241,6 +241,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var curve = ToneCurveSettings() // V15：RGB 主曲线 + 红/绿/蓝分通道曲线
     var hsl = HSLSettings()         // V16：八通道分色（红/橙/黄/绿/青/蓝/紫/洋红）
     var local = LocalAdjustment()   // V18：局部调整（径向/线性渐变蒙版）
+    var backdrop = BackdropSettings() // V19：背景虚化 / 纯色换底
     var cropAspect: CropAspect = .original
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
@@ -271,7 +272,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case exposure, contrast, saturation, vibrance, temperature, tint
         case highlights, shadows, clarity, glow, sharpness, hue, vignette, grain, fade
-        case curve, hsl, local
+        case curve, hsl, local, backdrop
         case cropAspect, rotateQuarterTurns, flipHorizontal, straighten, perspective
         case watermark, portrait, overlays
         case lutID, lutIntensity, logProfile, logExposure, logTemperature, logTint, logStrength
@@ -298,6 +299,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         curve = try container.decodeIfPresent(ToneCurveSettings.self, forKey: .curve) ?? ToneCurveSettings()
         hsl = try container.decodeIfPresent(HSLSettings.self, forKey: .hsl) ?? HSLSettings()
         local = try container.decodeIfPresent(LocalAdjustment.self, forKey: .local) ?? LocalAdjustment()
+        backdrop = try container.decodeIfPresent(BackdropSettings.self, forKey: .backdrop) ?? BackdropSettings()
         cropAspect = try container.decodeIfPresent(CropAspect.self, forKey: .cropAspect) ?? .original
         rotateQuarterTurns = try container.decodeIfPresent(Int.self, forKey: .rotateQuarterTurns) ?? 0
         flipHorizontal = try container.decodeIfPresent(Bool.self, forKey: .flipHorizontal) ?? false
@@ -329,6 +331,9 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
 
     /// 是否设置了局部调整（径向/线性渐变蒙版）。
     var hasLocalAdjustment: Bool { !local.isIdentity }
+
+    /// 是否启用了背景虚化 / 换底。
+    var hasBackdrop: Bool { backdrop.isEnabled }
 
     /// 是否使用了 LUT / LOG / 分色等专业色彩管线。
     var hasProColorLook: Bool { hasLUT || hasLogConversion || hasHSL }
@@ -373,6 +378,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && !hasCurve
             && !hasHSL
             && !hasLocalAdjustment
+            && !hasBackdrop
             && !hasCropOrRotation
             && !hasWatermark
             && !hasPortrait
@@ -473,6 +479,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         live.straighten = 0
         live.perspective = PerspectiveSettings()
         live.local = LocalAdjustment()
+        live.backdrop = BackdropSettings()
         live.grain = 0
         live.watermark = WatermarkSettings()
         live.overlays = []
@@ -489,8 +496,8 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         apply(to: input, faces: face.map { [$0] } ?? [])
     }
 
-    /// 支持多人脸（合照）的完整渲染。
-    func apply(to input: CIImage, faces: [FaceGeometry]) -> CIImage {
+    /// 支持多人脸（合照）的完整渲染。`backdropMask` 为背景虚化 / 换底使用的主体蒙版；未提供时跳过背景效果。
+    func apply(to input: CIImage, faces: [FaceGeometry], backdropMask: CIImage? = nil) -> CIImage {
         var image = input
         if !portrait.isIdentity {
             image = PortraitProcessor.apply(portrait, to: image, faces: faces)
@@ -675,6 +682,11 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         // V18：局部调整在翻转/旋转/裁剪之前按原图坐标施加蒙版，保证与画布预览一致。
         if hasLocalAdjustment {
             image = LocalAdjustmentRenderer.apply(local, to: image)
+        }
+
+        // V19：背景虚化 / 换底在构图变换前按主体蒙版合成，保证背景颜色纯净、主体边缘柔和。
+        if hasBackdrop {
+            image = BackdropRenderer.apply(backdrop, to: image, mask: backdropMask)
         }
 
         image = image.cropped(to: input.extent)

@@ -42,7 +42,7 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     specRow("照片格式", "HEIF / ProRAW (DNG)")
                     specRow("视频", "HEVC · 支持 Apple Log 10-bit")
-                    specRow("编辑方式", "页面内联工作台 · 15 项调整 + 曲线 + 分色 + 局部 + LUT 面板")
+                    specRow("编辑方式", "页面内联工作台 · 15 项调整 + 曲线 + 分色 + 局部 + 背景 + LUT 面板")
                     specRow("LUT 与 LOG", "12 款电影 LUT · .cube 导入 / 导出 · 6 种 LOG 还原")
                     specRow("视频调色", "LOG 还原 · LUT · 曝光 / 对比 / 饱和 / 色温 / 高光 / 阴影 · 裁剪静音")
                     specRow("人像与美妆", "多人脸 · 磨皮 · 妆容 · 一键美颜")

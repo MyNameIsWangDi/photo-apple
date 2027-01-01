@@ -77,7 +77,7 @@ struct PhotoEditorView: View {
     private func flashCompareHint() {
         compareHintTask?.cancel()
         // 水印、裁剪、文字模式各有自己的状态提示，不再叠加对比提示。
-        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut || model.activeMode == .curves || model.activeMode == .hsl || model.activeMode == .local else {
+        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .backdrop || model.activeMode == .lut || model.activeMode == .curves || model.activeMode == .hsl || model.activeMode == .local else {
             showsCompareHint = false
             return
         }
@@ -108,6 +108,8 @@ struct PhotoEditorView: View {
         switch mode {
         case .portrait:
             model.beginPortraitEditing()
+        case .backdrop:
+            model.beginBackdropEditing()
         case .watermark:
             model.beginWatermarkEditing()
         case .crop:
@@ -123,6 +125,8 @@ struct PhotoEditorView: View {
         switch model.activeMode {
         case .portrait:
             model.endPortraitEditing()
+        case .backdrop:
+            model.endBackdropEditing()
         case .watermark:
             model.endWatermarkEditing()
         case .crop:
@@ -384,6 +388,8 @@ struct PhotoEditorView: View {
                 FilterPanel(model: model)
             case .portrait:
                 PortraitPanel(model: model)
+            case .backdrop:
+                BackdropPanel(model: model)
             case .crop:
                 CropPanel(model: model)
             case .watermark:
@@ -576,6 +582,19 @@ struct PhotoEditorView: View {
             if let rawSection = env["PHOTOAPPLE_LOCAL_SECTION"],
                let section = LocalSection(rawValue: rawSection) {
                 model.selectLocalSection(section)
+            }
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_BACKDROP"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.backdrop)
+            let style = BackdropStyle(rawValue: env["PHOTOAPPLE_BACKDROP_STYLE"] ?? "blur") ?? .blur
+            model.setBackdropStyle(style)
+            if let rawBlur = env["PHOTOAPPLE_BACKDROP_BLUR"], let blur = Double(rawBlur) {
+                model.setBackdropBlur(blur)
+            }
+            if let rawFeather = env["PHOTOAPPLE_BACKDROP_FEATHER"], let feather = Double(rawFeather) {
+                model.setBackdropFeather(feather)
             }
         }
 

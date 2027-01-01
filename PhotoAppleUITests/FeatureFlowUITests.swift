@@ -416,6 +416,45 @@ final class FeatureFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhotoEditorBackdropStyleAppliesAndResets() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        let backdropMode = app.buttons["背景虚化"]
+        XCTAssertTrue(backdropMode.waitForExistence(timeout: 8), "内联工作台应提供背景虚化模式")
+        backdropMode.tap()
+
+        let state = app.staticTexts["backdrop-state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 10), "背景面板应显示启用状态")
+        XCTAssertEqual(state.label, "未启用")
+
+        let studio = app.buttons["backdrop-style-studio"]
+        XCTAssertTrue(studio.waitForExistence(timeout: 8), "背景面板应提供影棚换底样式")
+        studio.tap()
+
+        let enabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "已启用"),
+            object: state
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 20), .completed, "识别主体并应用样式后应显示已启用")
+
+        let feather = app.sliders["backdrop-slider-feather"]
+        XCTAssertTrue(feather.waitForExistence(timeout: 6), "背景面板应提供边缘羽化滑杆")
+        feather.adjust(toNormalizedSliderPosition: 0.65)
+
+        let reset = app.buttons["backdrop-reset"]
+        XCTAssertTrue(reset.exists, "背景面板应提供重置")
+        reset.tap()
+        let resetExpectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "未启用"),
+            object: state
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [resetExpectation], timeout: 6), .completed, "重置背景后应恢复未启用")
+
+        app.buttons["editor-close"].tap()
+    }
+
+    @MainActor
     func testPhotoEditorCropPerspectiveAdjustsAndResets() throws {
         let app = launchLibrary()
         openFirstPhotoEditor(app)

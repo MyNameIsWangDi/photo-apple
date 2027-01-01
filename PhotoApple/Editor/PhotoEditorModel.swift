@@ -9,6 +9,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     case adjust
     case filter
     case portrait
+    case backdrop
     case crop
     case watermark
     case text
@@ -24,6 +25,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .adjust: return "调整"
         case .filter: return "滤镜"
         case .portrait: return "人像"
+        case .backdrop: return "背景"
         case .crop: return "裁剪"
         case .watermark: return "水印"
         case .text: return "文字"
@@ -39,6 +41,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .adjust: return "slider.horizontal.3"
         case .filter: return "camera.filters"
         case .portrait: return "face.smiling"
+        case .backdrop: return "person.crop.rectangle"
         case .crop: return "crop.rotate"
         case .watermark: return "rectangle.inset.filled"
         case .text: return "text.alignleft"
@@ -55,6 +58,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .adjust: return "调整"
         case .filter: return "滤镜"
         case .portrait: return "人像精修"
+        case .backdrop: return "背景虚化"
         case .crop: return "裁剪与旋转"
         case .watermark: return "添加水印边框"
         case .text: return "文字与贴纸"
@@ -304,6 +308,10 @@ final class PhotoEditorModel {
     var selectedCurveChannel: CurveChannel = .master
     var selectedHSLBand: HSLBand = .red
     var localSection: LocalSection = .mask
+    var backdropMask: CIImage?
+    var isDetectingBackdrop = false
+    var backdropMessage: String?
+    private var backdropDetectionAttempted = false
     var exportedCubeURL: URL?
     var lutStatusMessage: String?
 
@@ -370,6 +378,7 @@ final class PhotoEditorModel {
     private var curveBaseline: EditRecipe?
     private var hslBaseline: EditRecipe?
     private var localBaseline: EditRecipe?
+    private var backdropBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -818,6 +827,101 @@ final class PhotoEditorModel {
         rerender()
     }
 
+    // MARK: - Backdrop (V19)
+
+    /// 首次进入背景模式或切换样式时，用本地 Vision 识别主体并缓存蒙版（每张照片只识别一次）。
+    func prepareBackdropMaskIfNeeded() {
+        guard backdropMask == nil, !backdropDetectionAttempted, !isDetectingBackdrop, let source = sourceCIImage else { return }
+        isDetectingBackdrop = true
+        backdropDetectionAttempted = true
+        backdropMessage = nil
+        let mask = BackdropRenderer.subjectMask(for: source)
+        backdropMask = mask
+        isDetectingBackdrop = false
+        if mask == nil {
+            backdropMessage = "未检测到主体，请换一张主体清晰的照片"
+        }
+        if recipe.hasBackdrop {
+            rerender()
+        }
+    }
+
+    /// 重新识别主体（首次失败后重试）。
+    func retryBackdropDetection() {
+        backdropMask = nil
+        backdropMessage = nil
+        backdropDetectionAttempted = false
+        prepareBackdropMaskIfNeeded()
+    }
+
+    /// 面板状态文案：未启用 / 已启用 / 未识别。
+    var backdropStatusText: String {
+        if recipe.hasBackdrop { return "已启用" }
+        if backdropMessage != nil { return "未识别" }
+        return "未启用"
+    }
+
+    func beginBackdropEditing() {
+        if backdropBaseline == nil {
+            backdropBaseline = recipe
+        }
+    }
+
+    func endBackdropEditing() {
+        guard let baseline = backdropBaseline else { return }
+        backdropBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    func setBackdropStyle(_ style: BackdropStyle) {
+        if style != .none && backdropMask == nil {
+            prepareBackdropMaskIfNeeded()
+            if backdropMask == nil {
+                statusMessage = "未检测到主体，无法应用背景效果"
+                return
+            }
+        }
+        var updated = recipe
+        if style == .none {
+            updated.backdrop = BackdropSettings()
+        } else {
+            updated.backdrop.style = style
+        }
+        guard updated != recipe else { return }
+        applyRecipe(updated, preset: nil)
+        statusMessage = style == .none ? "已关闭背景效果" : "已应用「\(style.title)」背景"
+    }
+
+    func setBackdropBlur(_ value: Double) {
+        setBackdrop { $0.blur = value }
+    }
+
+    func setBackdropFeather(_ value: Double) {
+        setBackdrop { $0.feather = value }
+    }
+
+    func resetBackdrop() {
+        guard recipe.hasBackdrop || backdropMessage != nil else { return }
+        backdropMessage = nil
+        guard recipe.hasBackdrop else { return }
+        var updated = recipe
+        updated.backdrop = BackdropSettings()
+        applyRecipe(updated, preset: nil)
+        statusMessage = "已移除背景效果"
+    }
+
+    private func setBackdrop(_ mutate: (inout BackdropSettings) -> Void) {
+        if backdropBaseline == nil {
+            backdropBaseline = recipe
+        }
+        var updated = recipe
+        mutate(&updated.backdrop)
+        guard updated != recipe else { return }
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
+    }
+
     // MARK: - Adjustments
 
     /// 滑块开始拖动：记录基准状态，整段拖动只生成一条撤销记录。
@@ -1216,6 +1320,9 @@ final class PhotoEditorModel {
         }
         let matchedPreset = EditPreset.allCases.first(where: { $0.recipe == decoded })
         applyRecipe(decoded, preset: matchedPreset)
+        if decoded.hasBackdrop && backdropMask == nil {
+            prepareBackdropMaskIfNeeded()
+        }
         statusMessage = "已粘贴编辑参数"
     }
 
@@ -1234,6 +1341,7 @@ final class PhotoEditorModel {
         curveBaseline = nil
         hslBaseline = nil
         localBaseline = nil
+        backdropBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -1253,6 +1361,7 @@ final class PhotoEditorModel {
         curveBaseline = nil
         hslBaseline = nil
         localBaseline = nil
+        backdropBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -1292,6 +1401,7 @@ final class PhotoEditorModel {
         curveBaseline = nil
         hslBaseline = nil
         localBaseline = nil
+        backdropBaseline = nil
         exportedCubeURL = nil
         recipe = newRecipe
         activePreset = preset
@@ -1307,7 +1417,8 @@ final class PhotoEditorModel {
             analysis = sourceAnalysis
             return
         }
-        let output = recipe.apply(to: source, faces: faceGeometries)
+        let mask = recipe.hasBackdrop ? backdropMask : nil
+        let output = recipe.apply(to: source, faces: faceGeometries, backdropMask: mask)
         if let cgImage = ciContext.createCGImage(output, from: output.extent) {
             let baseImage = UIImage(cgImage: cgImage)
             analysis = ImageStatistics.analyze(cgImage) ?? sourceAnalysis
@@ -1354,7 +1465,12 @@ final class PhotoEditorModel {
         }
 
         let source = CIImage(cgImage: cgImage)
-        var output = recipe.isIdentity ? source : recipe.apply(to: source, faces: faceGeometries)
+        var exportMask: CIImage?
+        if recipe.hasBackdrop {
+            // 导出按全尺寸重新识别，边缘更干净；失败时退回预览蒙版缩放。
+            exportMask = BackdropRenderer.subjectMask(for: source) ?? backdropMask
+        }
+        var output = recipe.isIdentity ? source : recipe.apply(to: source, faces: faceGeometries, backdropMask: exportMask)
         // 将裁剪/旋转后的图像平移到原点，确保导出完整内容
         let extent = output.extent
         output = output.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
