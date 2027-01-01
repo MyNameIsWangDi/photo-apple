@@ -112,55 +112,78 @@ nonisolated enum BackdropRenderer {
 
         if let buffer = foregroundMaskBuffer(handler: handler),
            let raw = grayscaleImage(from: buffer),
-           let mask = scaledMask(raw, to: extent),
-           maskHasContent(mask) {
+           let mask = scaledMask(raw, to: extent) {
             return mask
         }
         if let buffer = personMaskBuffer(handler: handler),
            let raw = grayscaleImage(from: buffer),
-           let mask = scaledMask(raw, to: extent),
-           maskHasContent(mask) {
+           let mask = scaledMask(raw, to: extent) {
             return mask
         }
         return nil
     }
 
-    /// 把 Vision 输出的像素缓冲显式转成单通道灰度图。
-    /// Vision 的浮点蒙版直接交给 CIBlendWithMask 时可能被当成透明黑色，导致整张图被当作背景；
-    /// 这里逐行拷贝为 8-bit 灰度位图，确保白色=主体、黑色=背景。
+    /// 把 Vision 输出的像素缓冲显式转成单通道灰度蒙版。
+    /// Vision 蒙版可能是「单通道亮度」也可能是「透明通道携带蒙版」，直接交给 CIBlendWithMask 容易整张变黑；
+    /// 这里先渲染成 RGBA 位图，自动挑选有变化的通道，再重建 8-bit 灰度图（白色=主体、黑色=背景）。
     private static func grayscaleImage(from buffer: CVPixelBuffer) -> CIImage? {
-        CVPixelBufferLockBaseAddress(buffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        let width = CVPixelBufferGetWidth(buffer)
-        let height = CVPixelBufferGetHeight(buffer)
-        let format = CVPixelBufferGetPixelFormatType(buffer)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
-        guard width > 1, height > 1, bytesPerRow > 0, let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        let source = CIImage(cvPixelBuffer: buffer)
+        let extent = source.extent
+        let width = Int(extent.width.rounded())
+        let height = Int(extent.height.rounded())
+        guard width > 1, height > 1 else { return nil }
+        let ciContext = CIContext(options: nil)
+        guard let cgImage = ciContext.createCGImage(source, from: extent) else { return nil }
 
-        var pixels = [UInt8](repeating: 0, count: width * height)
-        switch format {
-        case kCVPixelFormatType_OneComponent8:
-            for y in 0..<height {
-                let row = base.advanced(by: y * bytesPerRow).assumingMemoryBound(to: UInt8.self)
-                for x in 0..<width {
-                    pixels[y * width + x] = row[x]
-                }
-            }
-        case kCVPixelFormatType_OneComponent32Float:
-            for y in 0..<height {
-                let row = base.advanced(by: y * bytesPerRow).assumingMemoryBound(to: Float32.self)
-                for x in 0..<width {
-                    let value = min(max(row[x], 0), 1)
-                    pixels[y * width + x] = UInt8((value * 255).rounded())
-                }
-            }
-        default:
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let bitmapContext = CGContext(
+                data: &rgba,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
             return nil
         }
+        bitmapContext.interpolationQuality = .none
+        bitmapContext.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        var rgbMin: UInt8 = 255
+        var rgbMax: UInt8 = 0
+        var alphaMin: UInt8 = 255
+        var alphaMax: UInt8 = 0
+        for index in stride(from: 0, to: rgba.count, by: 4) {
+            let luminance = max(rgba[index], rgba[index + 1], rgba[index + 2])
+            rgbMin = min(rgbMin, luminance)
+            rgbMax = max(rgbMax, luminance)
+            let alpha = rgba[index + 3]
+            alphaMin = min(alphaMin, alpha)
+            alphaMax = max(alphaMax, alpha)
+        }
+        let rgbRange = Int(rgbMax) - Int(rgbMin)
+        let alphaRange = Int(alphaMax) - Int(alphaMin)
+        let useAlpha = alphaRange > rgbRange
+
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        var peak: UInt8 = 0
+        for pixel in 0..<(width * height) {
+            let index = pixel * 4
+            let value = useAlpha ? rgba[index + 3] : max(rgba[index], rgba[index + 1], rgba[index + 2])
+            pixels[pixel] = value
+            peak = max(peak, value)
+        }
+        #if DEBUG
+        print("[Backdrop] mask \(width)x\(height) rgbRange=\(rgbRange) alphaRange=\(alphaRange) useAlpha=\(useAlpha) peak=\(peak)")
+        #endif
+        // 全黑蒙版（例如主体识别为空）直接视为无效，交给下一个识别器或提示未识别。
+        guard peak > 12 else { return nil }
 
         let data = Data(pixels)
         guard let provider = CGDataProvider(data: data as CFData),
-              let cgImage = CGImage(
+              let grayImage = CGImage(
                 width: width,
                 height: height,
                 bitsPerComponent: 8,
@@ -175,32 +198,7 @@ nonisolated enum BackdropRenderer {
               ) else {
             return nil
         }
-        return CIImage(cgImage: cgImage)
-    }
-
-    /// 用 8×8 缩略图抽查蒙版是否真的有主体，避免全黑蒙版把整张图当成背景。
-    private static func maskHasContent(_ mask: CIImage) -> Bool {
-        let extent = mask.extent
-        guard extent.width > 1, extent.height > 1 else { return false }
-        var buffer = [UInt8](repeating: 0, count: 8 * 8 * 4)
-        let scaled = mask.transformed(by: CGAffineTransform(
-            scaleX: 8 / extent.width,
-            y: 8 / extent.height
-        ))
-        let context = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
-        context.render(
-            scaled,
-            toBitmap: &buffer,
-            rowBytes: 8 * 4,
-            bounds: CGRect(x: 0, y: 0, width: 8, height: 8),
-            format: .RGBA8,
-            colorSpace: CGColorSpaceCreateDeviceRGB()
-        )
-        var peak: UInt8 = 0
-        for index in stride(from: 0, to: buffer.count, by: 4) {
-            peak = max(peak, buffer[index])
-        }
-        return peak > 12
+        return CIImage(cgImage: grayImage)
     }
 
     private static func foregroundMaskBuffer(handler: VNImageRequestHandler) -> CVPixelBuffer? {
