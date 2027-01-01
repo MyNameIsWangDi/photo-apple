@@ -297,7 +297,7 @@ struct LocalMaskOverlay: View {
                 let outer = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
                 context.stroke(
                     outer,
-                    with: colorWithShadow(config.invertMask ? yellow.opacity(0.9) : yellow)),
+                    with: colorWithShadow(config.invertMask ? yellow.opacity(0.9) : yellow),
                     style: StrokeStyle(lineWidth: 1.4, dash: config.invertMask ? [6, 4] : [])
                 )
                 let innerRadius = radius * max(0, 1 - CGFloat(config.feather))
@@ -316,7 +316,7 @@ struct LocalMaskOverlay: View {
                     path.move(to: CGPoint(x: center.x - perpendicular.dx * span, y: center.y - perpendicular.dy * span))
                     path.addLine(to: CGPoint(x: center.x + perpendicular.dx * span, y: center.y + perpendicular.dy * span))
                 }
-                context.stroke(boundary, with: colorWithShadow(yellow)), style: StrokeStyle(lineWidth: 1.4))
+                context.stroke(boundary, with: colorWithShadow(yellow), style: StrokeStyle(lineWidth: 1.4))
                 let whiteSide: CGFloat = config.invertMask ? -1 : 1
                 for edge in [half, -half] {
                     let line = Path { path in
@@ -330,7 +330,7 @@ struct LocalMaskOverlay: View {
                 var arrow = Path()
                 arrow.move(to: center)
                 arrow.addLine(to: tip)
-                context.stroke(arrow, with: colorWithShadow(yellow)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                context.stroke(arrow, with: colorWithShadow(yellow), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                 let wingBase = CGPoint(x: tip.x - direction.dx * 9 * whiteSide, y: tip.y - direction.dy * 9 * whiteSide)
                 let wingLeft = CGPoint(x: wingBase.x + perpendicular.dx * 5, y: wingBase.y + perpendicular.dy * 5)
                 let wingRight = CGPoint(x: wingBase.x - perpendicular.dx * 5, y: wingBase.y - perpendicular.dy * 5)
@@ -338,7 +338,7 @@ struct LocalMaskOverlay: View {
                 arrowHead.move(to: wingLeft)
                 arrowHead.addLine(to: tip)
                 arrowHead.addLine(to: wingRight)
-                context.stroke(arrowHead, with: colorWithShadow(yellow)), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                context.stroke(arrowHead, with: colorWithShadow(yellow), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                 drawCenterDot(in: &context, center: center, color: yellow)
             }
         }
