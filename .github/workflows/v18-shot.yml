@@ -72,4 +72,4 @@ jobs:
           set -euo pipefail
           TAG=v2.2.0
           gh release upload "$TAG" shots/30-editor-curves.png shots/32-editor-local.png --clobber
-# retrigger 1
+# retrigger 2
