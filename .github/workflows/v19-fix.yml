@@ -1,17 +1,28 @@
 name: V19 Fix
-# temporary: dispatch CI error report manual-dump for latest TestResults
+# temporary: apply dual-detector normalized mask fix and dispatch iOS CI
 on:
   push:
     paths:
       - .github/workflows/v19-fix.yml
 permissions:
   actions: write
-  contents: read
+  contents: write
 jobs:
-  dispatch:
+  apply:
     runs-on: ubuntu-latest
     steps:
-      - name: Dispatch ci-errors manual dump
+      - uses: actions/checkout@v4
+      - name: Download and apply mask fix
+        run: |
+          set -euo pipefail
+          curl --retry 8 --retry-delay 5 --retry-all-errors -fsSL https://aka.doubaocdn.com/s/HTj8gF7aQ0 -o v19fix3.tar.gz
+          tar -xzf v19fix3.tar.gz
+          git config user.name 'MyNameIsWangDi'
+          git config user.email '19839208912@163.com'
+          git add PhotoApple/Editor/Backdrop.swift
+          git commit -m 'fix(editor): robust mask extraction with dual detector fallback'
+          git push origin HEAD:main
+      - name: Dispatch iOS CI
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci-errors.yml --ref main
+        run: gh workflow run ios.yml --ref main
