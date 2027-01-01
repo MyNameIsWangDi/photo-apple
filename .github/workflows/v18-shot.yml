@@ -11,7 +11,7 @@ concurrency:
 jobs:
   shot:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -32,29 +32,26 @@ jobs:
           TAG=ci-logs
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title 'CI logs' --notes 'CI diagnostic logs' || true
           gh release upload "$TAG" build-errors.txt --clobber || true
+      - name: Grant photo access via UI test
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; devs=[x for k,v in d.items() if '.iOS-' in k for x in v if x.get('isAvailable',True) and 'iPhone' in x['name']]; devs.sort(key=lambda x: (x['name']!='iPhone 17 Pro', x['name'])); print(devs[0]['udid'] if devs else '')")
+          echo "SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "UDID=$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b || true
+          xcodebuild test -project PhotoApple.xcodeproj -scheme PhotoApple -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -only-testing:PhotoAppleUITests/PhotoAccessUITests -quiet
       - name: Capture V18 screens
         if: success()
         run: |
           set -euo pipefail
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; devs=[x for k,v in d.items() if '.iOS-' in k for x in v if x.get('isAvailable',True) and 'iPhone' in x['name']]; devs.sort(key=lambda x: (x['name']!='iPhone 17 Pro', x['name'])); print(devs[0]['udid'] if devs else '')")
-          echo "UDID=$UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b || true
-          APP=build/Build/Products/Debug-iphonesimulator/PhotoApple.app
+          UDID="$SIMULATOR_UDID"
           BUNDLE=com.mynameiswangdi.photoapple
-          xcrun simctl install "$UDID" "$APP"
-          xcrun simctl privacy "$UDID" reset photos "$BUNDLE" || true
-          xcrun simctl privacy "$UDID" grant photos "$BUNDLE" || true
-          mkdir -p sample shots
-          sips -s format jpeg -z 1600 1200 PhotoApple/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png --out sample/s1.jpg >/dev/null
-          BASE=$(python3 -c "import glob; fs=glob.glob('/System/Library/Desktop Pictures/**/*.heic', recursive=True); print(fs[0] if fs else '')")
-          if [ -n "$BASE" ]; then sips -s format jpeg -z 1600 1200 "$BASE" --out sample/s2.jpg >/dev/null || true; fi
-          xcrun simctl addmedia "$UDID" sample/*.jpg || true
-          sleep 2
+          mkdir -p shots
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           shoot() { sleep "$2"; xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_CURVES=1 SIMCTL_CHILD_PHOTOAPPLE_CURVE_PRESET=sCurve xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-          shoot 30-editor-curves 16
+          shoot 30-editor-curves 18
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_LOCAL=1 SIMCTL_CHILD_PHOTOAPPLE_LOCAL_PRESET=brightenSubject xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
           shoot 32-editor-local 14
           ls -lh shots
@@ -72,4 +69,4 @@ jobs:
           set -euo pipefail
           TAG=v2.2.0
           gh release upload "$TAG" shots/30-editor-curves.png shots/32-editor-local.png --clobber
-# retrigger 3
+# retrigger 4
