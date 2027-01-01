@@ -43,8 +43,8 @@ jobs:
           APP=build/Build/Products/Debug-iphonesimulator/PhotoApple.app
           BUNDLE=com.mynameiswangdi.photoapple
           xcrun simctl install "$UDID" "$APP"
+          xcrun simctl privacy "$UDID" reset photos "$BUNDLE" || true
           xcrun simctl privacy "$UDID" grant photos "$BUNDLE" || true
-          xcrun simctl privacy "$UDID" grant photos-add "$BUNDLE" || true
           mkdir -p sample shots
           sips -s format jpeg -z 1600 1200 PhotoApple/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png --out sample/s1.jpg >/dev/null
           BASE=$(python3 -c "import glob; fs=glob.glob('/System/Library/Desktop Pictures/**/*.heic', recursive=True); print(fs[0] if fs else '')")
@@ -72,4 +72,4 @@ jobs:
           set -euo pipefail
           TAG=v2.2.0
           gh release upload "$TAG" shots/30-editor-curves.png shots/32-editor-local.png --clobber
-# retrigger 2
+# retrigger 3
