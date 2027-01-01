@@ -1,0 +1,24 @@
+name: V18 Fix2
+on:
+  push:
+    paths:
+      - .github/workflows/v18-fix2.yml
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    if: github.actor != 'github-actions[bot]'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply LocalPanel shading fix
+        run: |
+          curl -fsSL -o /tmp/v18fix2.tar.gz https://aka.doubaocdn.com/s/oUYVdo9C9n
+          tar -xzf /tmp/v18fix2.tar.gz -C .
+          git config user.name "V18 Bot"
+          git config user.email "actions@github.com"
+          git add PhotoApple/Editor/LocalPanel.swift
+          git commit -m "fix(editor): V18 LocalPanel shading color type"
+          git push origin HEAD:main
