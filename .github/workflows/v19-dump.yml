@@ -1,0 +1,46 @@
+name: V19 Dump
+on:
+  push:
+    paths:
+      - .github/workflows/v19-dump.yml
+permissions:
+  actions: write
+  contents: write
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel self-triggered iOS CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 5
+          gh run list --repo ${{ github.repository }} --workflow=ios.yml --limit 10 --json databaseId,headSha,status > runs.json || true
+          python3 - <<'PY' > ids.txt
+          import json
+          try:
+              rs=json.load(open('runs.json'))
+          except Exception:
+              rs=[]
+          print('\n'.join(str(r['databaseId']) for r in rs if r.get('headSha')=='${{ github.sha }}' and r.get('status') in ('queued','in_progress','pending','waiting')))
+          PY
+          while read id; do [ -n "$id" ] && gh run cancel "$id" --repo ${{ github.repository }} || true; done < ids.txt
+      - name: Download run logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          gh run download 53175663823 --repo ${{ github.repository }} -n TestResults -D tr || true
+          gh api repos/${{ github.repository }}/actions/runs/53175663823/logs > runlogs.zip || true
+          ls -la runlogs.zip || true
+          [ -f runlogs.zip ] && mkdir -p logs && cd logs && unzip -o -q ../runlogs.zip && ls -la | head -20 || true
+          cd "$GITHUB_WORKSPACE"
+      - name: Upload logs to ci-logs release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp runlogs.zip /tmp/runlogs.zip 2>/dev/null || true
+          (cd logs 2>/dev/null && zip -qr /tmp/runlogs-unzipped.zip . ) || true
+          gh release upload ci-logs /tmp/runlogs.zip /tmp/runlogs-unzipped.zip --clobber --repo ${{ github.repository }} || true
+          (cd tr 2>/dev/null && zip -qr /tmp/TestResults-v19.zip .) || true
+          gh release upload ci-logs /tmp/TestResults-v19.zip --clobber --repo ${{ github.repository }} || true
