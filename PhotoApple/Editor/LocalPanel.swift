@@ -371,6 +371,6 @@ struct LocalMaskOverlay: View {
     }
 
     private func colorWithShadow(_ color: Color) -> GraphicsContext.Shading {
-        .color(color.shadow(.drop(color: .black.opacity(0.75), radius: 1.5, x: 0, y: 0)))
+        .color(color)
     }
 }
