@@ -289,6 +289,9 @@ jobs:
           env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_LOCAL=1 SIMCTL_CHILD_PHOTOAPPLE_LOCAL_PRESET=brightenSubject xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
           shoot 32-editor-local 13
 
+          env SIMCTL_CHILD_PHOTOAPPLE_SCREENSHOT_MODE=1 SIMCTL_CHILD_PHOTOAPPLE_INITIAL_TAB=library SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_EDITOR=1 SIMCTL_CHILD_PHOTOAPPLE_AUTO_OPEN_BACKDROP=1 SIMCTL_CHILD_PHOTOAPPLE_BACKDROP_STYLE=blur SIMCTL_CHILD_PHOTOAPPLE_BACKDROP_BLUR=0.85 SIMCTL_CHILD_PHOTOAPPLE_BACKDROP_FEATHER=0.55 xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          shoot 33-editor-backdrop 16
+
           xcrun simctl status_bar "$UDID" clear || true
           ls -la screenshots
 
