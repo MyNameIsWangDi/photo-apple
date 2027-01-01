@@ -175,6 +175,27 @@ struct PhotoEditorView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(model.isFavorite ? "取消收藏" : "收藏")
 
+            if model.isLivePhoto {
+                Button {
+                    leaveCurrentMode()
+                    Task { await model.saveStillCopy() }
+                } label: {
+                    Text("存照片")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(Color.white.opacity(0.88))
+                        .padding(.horizontal, 7)
+                        .frame(height: 28)
+                        .overlay {
+                            Rectangle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                        }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isSaving || model.isLoading)
+                .accessibilityLabel("另存为静态照片")
+                .accessibilityIdentifier("editor-save-still")
+            }
+
             Button {
                 leaveCurrentMode()
                 Task { await model.saveCopy() }
@@ -215,6 +236,32 @@ struct PhotoEditorView: View {
         .disabled(disabled)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier ?? "")
+    }
+
+    /// 实况照片包含动态视频不写入的效果时，在画布下方给出明确提示与静态导出入口。
+    @ViewBuilder
+    private var liveExportHint: some View {
+        if model.hasLiveUnsupportedEdits && !model.isSaving {
+            HStack(spacing: 5) {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text("实况保存不含裁剪 / 背景 / 文字 / 颗粒 / 局部与边框，完整效果请点顶部「存照片」")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(EditorPalette.yellow.opacity(0.92))
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 24)
+            .background(Color.black.opacity(0.78))
+            .overlay {
+                Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+            }
+            .accessibilityIdentifier("live-export-hint")
+            .transition(.opacity)
+        }
     }
 
     // MARK: - Canvas
@@ -278,11 +325,12 @@ struct PhotoEditorView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
+                liveExportHint
                 noticeBanner
                 statusToast
             }
             .padding(.horizontal, 14)
-            .padding(.bottom, 4)
+            .padding(.bottom, 6)
         }
         .contentShape(.rect)
         .modifier(CompareGestureModifier(enabled: model.activeMode != .text && model.activeMode != .local && !model.recipe.isIdentity, model: model))

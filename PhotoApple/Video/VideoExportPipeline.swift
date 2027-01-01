@@ -22,6 +22,12 @@ nonisolated enum VideoEditError: LocalizedError, Equatable, Sendable {
     }
 }
 
+/// 跨并发边界传递导出会话，用于在导出期间定期读取进度（AVAssetExportSession 本身非 Sendable）。
+nonisolated final class ExportSessionBox: @unchecked Sendable {
+    let session: AVAssetExportSession
+    init(_ session: AVAssetExportSession) { self.session = session }
+}
+
 /// 线程安全配方盒：AVFoundation 逐帧回调在后台线程读取最新调色参数，实现实时预览与导出复用。
 nonisolated final class VideoRecipeBox: @unchecked Sendable {
     private let lock = NSLock()
@@ -110,8 +116,12 @@ nonisolated enum VideoExportPipeline {
         return composition
     }
 
-    /// 导出调色、LOG 还原、LUT、裁剪与静音后的 MP4 到临时目录。
-    static func export(asset: AVAsset, recipe: VideoEditRecipe) async throws -> URL {
+    /// 导出调色、LOG 还原、LUT、裁剪与静音后的 MP4 到临时目录，并以 0...1 回调导出进度。
+    static func export(
+        asset: AVAsset,
+        recipe: VideoEditRecipe,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> URL {
         let duration = CMTimeGetSeconds(try await asset.load(.duration))
         let trimmed = recipe.clamped(duration: duration)
         let range = trimmed.resolvedTrimRange(duration: duration)
@@ -148,8 +158,19 @@ nonisolated enum VideoExportPipeline {
             session.audioMix = audioMix
         }
 
+        let sessionBox = ExportSessionBox(session)
+        let progressTask = Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                let value = Double(sessionBox.session.progress)
+                onProgress?(min(max(value, 0), 1))
+                try? await Task.sleep(for: .milliseconds(180))
+            }
+        }
+        defer { progressTask.cancel() }
+
         do {
             try await session.export(to: outputURL, as: .mp4)
+            onProgress?(1)
         } catch {
             try? FileManager.default.removeItem(at: outputURL)
             throw VideoEditError.exportFailed(error.localizedDescription)

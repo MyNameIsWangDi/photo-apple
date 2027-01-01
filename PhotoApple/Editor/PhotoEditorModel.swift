@@ -381,6 +381,11 @@ final class PhotoEditorModel {
     var isLivePhoto: Bool {
         asset.mediaType == .image && asset.mediaSubtypes.contains(.photoLive)
     }
+
+    /// 实况照片当前是否包含「保存实况」不会写入的效果（裁剪、背景、局部、颗粒、水印、文字叠层）。
+    var hasLiveUnsupportedEdits: Bool {
+        isLivePhoto && recipe.hasLiveFrameUnsupportedFeatures
+    }
     var showsPresetIntensity: Bool {
         activePreset != nil && activePreset != .original
     }
@@ -1548,6 +1553,12 @@ final class PhotoEditorModel {
             await saveLivePhotoCopy()
             return
         }
+        await saveStillCopy()
+    }
+
+    /// 绕过实况动态视频，按完整配方（裁剪、背景、水印、文字、局部等）另存为一张静态照片。
+    func saveStillCopy() async {
+        guard !isSaving else { return }
         isSaving = true
         defer { isSaving = false }
 
@@ -1630,7 +1641,7 @@ final class PhotoEditorModel {
 
         do {
             try await PhotoLibraryWriter.addImageData(data)
-            savedMessage = "已保存为新照片，原图未修改"
+            savedMessage = isLivePhoto ? "已将实况另存为静态照片，原图未修改" : "已保存为新照片，原图未修改"
         } catch {
             errorMessage = "保存失败：\(error.localizedDescription)"
         }

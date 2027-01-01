@@ -356,6 +356,11 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     /// 是否添加了水印边框。
     var hasWatermark: Bool { watermark.isEnabled }
 
+    /// 实况逐帧渲染不会写入的效果：裁剪构图、背景、局部、颗粒、水印与文字叠层（保持动态画面稳定与画幅一致）。
+    var hasLiveFrameUnsupportedFeatures: Bool {
+        hasCropOrRotation || hasLocalAdjustment || hasBackdrop || grain > 0.001 || hasWatermark || hasOverlays
+    }
+
     /// 是否进行了人像精修。
     var hasPortrait: Bool { !portrait.isIdentity }
 

@@ -240,6 +240,37 @@ struct EditRecipeTests {
         #expect(decoded.portrait.smooth > 0)
     }
 
+    @Test func liveFrameUnsupportedFeatureDetection() {
+        var colorOnly = EditRecipe()
+        colorOnly.exposure = 0.5
+        colorOnly.logProfile = .appleLog
+        #expect(!colorOnly.hasLiveFrameUnsupportedFeatures)
+
+        var crop = EditRecipe()
+        crop.cropAspect = .square
+        #expect(crop.hasLiveFrameUnsupportedFeatures)
+
+        var backdrop = EditRecipe()
+        backdrop.backdrop.style = .blur
+        #expect(backdrop.hasLiveFrameUnsupportedFeatures)
+
+        var watermark = EditRecipe()
+        watermark.watermark.style = .white
+        #expect(watermark.hasLiveFrameUnsupportedFeatures)
+
+        var overlay = EditRecipe()
+        overlay.overlays = [TextOverlay(text: "测试")]
+        #expect(overlay.hasLiveFrameUnsupportedFeatures)
+
+        var grain = EditRecipe()
+        grain.grain = 0.4
+        #expect(grain.hasLiveFrameUnsupportedFeatures)
+
+        var local = EditRecipe()
+        local.local.exposure = 0.6
+        #expect(local.hasLiveFrameUnsupportedFeatures)
+    }
+
     @Test func liveFrameSkipsGrainAndWatermark() {
         var recipe = EditRecipe()
         recipe.grain = 1

@@ -46,6 +46,7 @@ final class VideoEditorModel {
     var isPlaying = false
     var isLoading = true
     var isExporting = false
+    var exportProgress: Double?
     var showsOriginal = false
     var errorMessage: String?
     var savedMessage: String?
@@ -524,18 +525,26 @@ final class VideoEditorModel {
     func exportAndSave() async {
         guard !isExporting, let avAsset else { return }
         isExporting = true
+        exportProgress = 0
         errorMessage = nil
         savedMessage = nil
         pausePlayback()
         statusMessage = "正在导出视频…"
         defer {
             isExporting = false
+            exportProgress = nil
             statusMessage = nil
             refreshFilterBox()
         }
 
         do {
-            let url = try await VideoExportPipeline.export(asset: avAsset, recipe: recipe)
+            let url = try await VideoExportPipeline.export(asset: avAsset, recipe: recipe) { progress in
+                Task { @MainActor [weak self] in
+                    guard let self, self.isExporting, self.exportProgress != nil else { return }
+                    self.exportProgress = min(max(progress, 0), 1)
+                }
+            }
+            exportProgress = nil
             statusMessage = "正在保存到相册…"
             do {
                 try await PhotoLibraryWriter.addVideo(at: url)

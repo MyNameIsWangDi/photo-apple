@@ -92,19 +92,31 @@ struct SettingsView: View {
 
     private func toggleRow(_ title: String, isOn: Binding<Bool>, showsSeparator: Bool = true) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text(title)
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
-                Spacer(minLength: 8)
-                Toggle("", isOn: isOn)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(EditorPalette.yellow)
-                    .accessibilityLabel(title)
+            Button {
+                withAnimation(.easeInOut(duration: 0.14)) {
+                    isOn.wrappedValue.toggle()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Text(title)
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Spacer(minLength: 8)
+                    Text(isOn.wrappedValue ? "开" : "关")
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundStyle(isOn.wrappedValue ? Color.black : Color.white.opacity(0.5))
+                    flatSwitch(isOn: isOn.wrappedValue)
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 52)
+                .contentShape(.rect)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 52)
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(isOn.wrappedValue ? "开启" : "关闭")
+            .accessibilityAddTraits(isOn.wrappedValue ? [.isButton, .isSelected] : [.isButton])
+            .accessibilityIdentifier("setting-toggle-\(title)")
 
             if showsSeparator {
                 Rectangle()
@@ -112,6 +124,23 @@ struct SettingsView: View {
                     .frame(height: 0.5)
                     .padding(.leading, 16)
             }
+        }
+    }
+
+    /// 与全局平面直角设计一致的开关：直角轨道 + 方形滑块，不使用系统圆角胶囊。
+    private func flatSwitch(isOn: Bool) -> some View {
+        HStack(spacing: 0) {
+            if isOn { Spacer(minLength: 0) }
+            Rectangle()
+                .fill(isOn ? Color.black : Color.white.opacity(0.82))
+                .frame(width: 16, height: 16)
+                .padding(4)
+            if !isOn { Spacer(minLength: 0) }
+        }
+        .frame(width: 46, height: 26)
+        .background(isOn ? EditorPalette.yellow : Color.white.opacity(0.12))
+        .overlay {
+            Rectangle().stroke(isOn ? EditorPalette.yellow : Color.white.opacity(0.3), lineWidth: 1)
         }
     }
 

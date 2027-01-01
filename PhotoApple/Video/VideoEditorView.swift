@@ -137,7 +137,7 @@ struct VideoEditorView: View {
                         Image(systemName: "square.and.arrow.down")
                             .font(.system(size: 12, weight: .bold))
                     }
-                    Text(model.isExporting ? "导出中" : "导出")
+                    Text(model.isExporting ? "导出 \(Int(((model.exportProgress ?? 0) * 100).rounded()))%" : "导出")
                         .font(.system(size: 13, weight: .bold))
                 }
                 .foregroundStyle(.black)
@@ -247,16 +247,29 @@ struct VideoEditorView: View {
                     .padding(.horizontal, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 } else if let status = model.statusMessage {
-                    Text(status)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(Color.black.opacity(0.82))
-                        .overlay {
-                            Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+                    VStack(spacing: 6) {
+                        Text(status)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                        if model.isExporting, let progress = model.exportProgress {
+                            ZStack(alignment: .leading) {
+                                Rectangle().fill(Color.white.opacity(0.16))
+                                Rectangle()
+                                    .fill(EditorPalette.yellow)
+                                    .frame(width: max(2, CGFloat(148 * min(max(progress, 0), 1))))
+                            }
+                            .frame(width: 148, height: 3)
+                            .accessibilityIdentifier("video-export-progress")
+                            .accessibilityValue("\(Int((min(max(progress, 0), 1) * 100).rounded()))%")
                         }
-                        .transition(.opacity)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: model.isExporting ? 50 : 32)
+                    .background(Color.black.opacity(0.82))
+                    .overlay {
+                        Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
+                    }
+                    .transition(.opacity)
                 }
                 Spacer(minLength: 0)
             }
