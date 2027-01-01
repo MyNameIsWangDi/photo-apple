@@ -181,14 +181,14 @@ nonisolated enum BackdropRenderer {
 
         // 以脸部为中心向下扩展，覆盖头发、肩膀与上半身。
         let centerX = (nx + targetExtent.minX / targetExtent.width) * CGFloat(width)
-        let centerY = (ny + targetExtent.minY / targetExtent.height) * CGFloat(height) - nh * CGFloat(height) * 0.9
-        let rx = max(CGFloat(width) * 0.34, nw * CGFloat(width) * 1.5)
-        let ry = max(CGFloat(height) * 0.40, nh * CGFloat(height) * 2.4)
+        let centerY = (ny + targetExtent.minY / targetExtent.height) * CGFloat(height) - nh * CGFloat(height) * 0.35
+        let rx = max(CGFloat(width) * 0.36, nw * CGFloat(width) * 1.55)
+        let ry = max(CGFloat(height) * 0.46, nh * CGFloat(height) * 1.7)
         let clampedX = min(max(centerX, 0), CGFloat(width))
         let clampedY = min(max(centerY, 0), CGFloat(height))
 
-        guard let colorSpace = CGColorSpaceCreateDeviceGray(),
-              let bitmap = CGContext(
+        let colorSpace = CGColorSpaceCreateDeviceGray()
+        guard let bitmap = CGContext(
                 data: nil,
                 width: width,
                 height: height,
@@ -206,7 +206,7 @@ nonisolated enum BackdropRenderer {
             CGColor(gray: 1, alpha: 1),
             CGColor(gray: 0, alpha: 1)
         ] as CFArray
-        guard let gradient = CGGradient(colorsSpace: colorSpace, colors: colors, locations: [0, 0.66, 1]) else {
+        guard let gradient = CGGradient(colorsSpace: colorSpace, colors: colors, locations: [0, 0.78, 1]) else {
             return nil
         }
         bitmap.saveGState()
