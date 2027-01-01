@@ -1,45 +1,17 @@
 name: V19 Fix
-# retry 1: runner capacity error; source mask fix pending
+# temporary: dispatch official iOS CI on latest main after mask fix
 on:
   push:
     paths:
       - .github/workflows/v19-fix.yml
 permissions:
-  contents: write
+  actions: write
+  contents: read
 jobs:
-  fix:
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  dispatch:
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Download fix patch
-        run: |
-          set -euo pipefail
-          curl --retry 8 --retry-delay 5 --retry-all-errors -fsSL https://aka.doubaocdn.com/s/nQmfco0C8v -o v19fix.tar.gz
-          ls -l v19fix.tar.gz
-      - name: Apply mask fix and push
-        run: |
-          set -euo pipefail
-          tar -xzf v19fix.tar.gz
-          git config user.name 'MyNameIsWangDi'
-          git config user.email '19839208912@163.com'
-          git add PhotoApple/Editor/Backdrop.swift
-          git commit -m 'fix(editor): normalize Vision mask into explicit grayscale image'
-          git push origin HEAD:main
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project and build
-        run: |
-          set -o pipefail
-          xcodegen generate
-          xcodebuild build -project PhotoApple.xcodeproj -scheme PhotoApple -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | tee build.log
-      - name: Report build errors
-        if: failure()
+      - name: Dispatch iOS CI
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -uo pipefail
-          { grep -nE 'error:|fatal error:|BUILD FAILED|The following build commands failed' build.log | tail -120 || true; echo '== tail =='; tail -100 build.log || true; } > build-errors.txt
-          gh release upload ci-logs build-errors.txt --clobber || true
+        run: gh workflow run ios.yml --ref main
