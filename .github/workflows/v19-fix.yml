@@ -13,10 +13,14 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
+      - name: Download fix patch
+        run: |
+          set -euo pipefail
+          curl --retry 8 --retry-delay 5 --retry-all-errors -fsSL https://aka.doubaocdn.com/s/nQmfco0C8v -o v19fix.tar.gz
+          ls -l v19fix.tar.gz
       - name: Apply mask fix and push
         run: |
           set -euo pipefail
-          curl -fsSL https://aka.doubaocdn.com/s/nQmfco0C8v -o v19fix.tar.gz
           tar -xzf v19fix.tar.gz
           git config user.name 'MyNameIsWangDi'
           git config user.email '19839208912@163.com'
