@@ -9,6 +9,17 @@ nonisolated struct SendableCGImage: @unchecked Sendable {
     let image: CGImage
 }
 
+/// 跨后台任务传递 Core Image 图像（CIImage 不可变）。
+nonisolated struct SendableCIImage: @unchecked Sendable {
+    let image: CIImage
+}
+
+/// 后台渲染完成的导出结果：带水印/叠字时返回基准位图，否则直接返回编码好的 JPEG。
+nonisolated struct PhotoExportRender: Sendable {
+    let baseImage: SendableCGImage?
+    let jpegData: Data?
+}
+
 /// 编辑器底部工作台的一级模式。
 nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     case adjust
@@ -317,7 +328,14 @@ final class PhotoEditorModel {
     var backdropMask: CIImage?
     var isDetectingBackdrop = false
     var backdropMessage: String?
+    var pendingBackdropStyle: BackdropStyle?
     private var backdropDetectionAttempted = false
+    @ObservationIgnored private var backdropTask: Task<Void, Never>?
+    @ObservationIgnored private var backdropGeneration = 0
+    var isRenderingPreview = false
+    @ObservationIgnored private var previewTask: Task<Void, Never>?
+    @ObservationIgnored private var previewGeneration = 0
+    @ObservationIgnored private var previewDirty = false
     var exportedCubeURL: URL?
     var lutStatusMessage: String?
 
@@ -833,33 +851,62 @@ final class PhotoEditorModel {
 
     // MARK: - Backdrop (V19)
 
-    /// 首次进入背景模式或切换样式时，用本地 Vision 识别主体并缓存蒙版（每张照片只识别一次）。
+    /// 用本地 Vision 在后台识别主体并缓存蒙版（每张照片只识别一次），识别期间不阻塞界面。
     func prepareBackdropMaskIfNeeded() {
         guard backdropMask == nil, !backdropDetectionAttempted, !isDetectingBackdrop, let source = sourceCIImage else { return }
         isDetectingBackdrop = true
         backdropDetectionAttempted = true
         backdropMessage = nil
-        let mask = BackdropRenderer.subjectMask(for: source)
-        backdropMask = mask
-        isDetectingBackdrop = false
-        if mask == nil {
-            backdropMessage = "未检测到主体，请换一张主体清晰的照片"
-        }
-        if recipe.hasBackdrop {
-            rerender()
+        backdropGeneration &+= 1
+        let generation = backdropGeneration
+        let box = SendableCIImage(image: source)
+        backdropTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let maskBox = BackdropRenderer.subjectMask(for: box.image).map(SendableCIImage.init)
+            await MainActor.run {
+                guard let self, self.backdropGeneration == generation else { return }
+                self.backdropTask = nil
+                self.backdropMask = maskBox?.image
+                self.isDetectingBackdrop = false
+                guard maskBox != nil else {
+                    self.pendingBackdropStyle = nil
+                    self.backdropMessage = "未检测到主体，请换一张主体清晰的照片"
+                    return
+                }
+                self.backdropMessage = nil
+                let pending = self.pendingBackdropStyle
+                self.pendingBackdropStyle = nil
+                if let pending, pending != .none {
+                    if self.recipe.hasBackdrop && self.recipe.backdrop.style == pending {
+                        self.rerender()
+                    } else {
+                        var updated = self.recipe
+                        updated.backdrop.style = pending
+                        self.applyRecipe(updated, preset: nil)
+                        self.statusMessage = "已应用「\(pending.title)」背景"
+                    }
+                } else if self.recipe.hasBackdrop {
+                    self.rerender()
+                }
+            }
         }
     }
 
     /// 重新识别主体（首次失败后重试）。
     func retryBackdropDetection() {
+        backdropTask?.cancel()
+        backdropTask = nil
+        backdropGeneration &+= 1
         backdropMask = nil
         backdropMessage = nil
         backdropDetectionAttempted = false
+        isDetectingBackdrop = false
+        pendingBackdropStyle = nil
         prepareBackdropMaskIfNeeded()
     }
 
-    /// 面板状态文案：未启用 / 已启用 / 未识别。
+    /// 面板状态文案：未启用 / 识别中 / 已启用 / 未识别。
     var backdropStatusText: String {
+        if isDetectingBackdrop { return "识别中" }
         if recipe.hasBackdrop { return "已启用" }
         if backdropMessage != nil { return "未识别" }
         return "未启用"
@@ -878,22 +925,31 @@ final class PhotoEditorModel {
     }
 
     func setBackdropStyle(_ style: BackdropStyle) {
-        if style != .none && backdropMask == nil {
+        if style == .none {
+            pendingBackdropStyle = nil
+            guard recipe.hasBackdrop else { return }
+            var updated = recipe
+            updated.backdrop = BackdropSettings()
+            applyRecipe(updated, preset: nil)
+            statusMessage = "已关闭背景效果"
+            return
+        }
+        if backdropMask == nil {
+            pendingBackdropStyle = style
             prepareBackdropMaskIfNeeded()
-            if backdropMask == nil {
-                statusMessage = "未检测到主体，无法应用背景效果"
+            if isDetectingBackdrop {
+                statusMessage = "正在识别主体…"
                 return
             }
+            pendingBackdropStyle = nil
+            statusMessage = "未检测到主体，无法应用背景效果"
+            return
         }
         var updated = recipe
-        if style == .none {
-            updated.backdrop = BackdropSettings()
-        } else {
-            updated.backdrop.style = style
-        }
+        updated.backdrop.style = style
         guard updated != recipe else { return }
         applyRecipe(updated, preset: nil)
-        statusMessage = style == .none ? "已关闭背景效果" : "已应用「\(style.title)」背景"
+        statusMessage = "已应用「\(style.title)」背景"
     }
 
     func setBackdropBlur(_ value: Double) {
@@ -1414,26 +1470,71 @@ final class PhotoEditorModel {
 
     // MARK: - Rendering
 
+    /// 后台渲染预览并合并高频改动：同一时间只跑一个渲染任务，滑杆连续拖动期间只保留最后一帧。
     private func rerender() {
-        guard let source = sourceCIImage else { return }
+        guard let source = sourceCIImage else {
+            cancelPreviewRender()
+            return
+        }
         if recipe.isIdentity {
+            cancelPreviewRender()
             previewImage = originalImage
             analysis = sourceAnalysis
             return
         }
-        let mask = recipe.hasBackdrop ? backdropMask : nil
-        let output = recipe.apply(to: source, faces: faceGeometries, backdropMask: mask)
-        if let cgImage = ciContext.createCGImage(output, from: output.extent) {
-            let baseImage = UIImage(cgImage: cgImage)
-            analysis = ImageStatistics.analyze(cgImage) ?? sourceAnalysis
-            if recipe.watermark.isEnabled {
-                previewImage = WatermarkComposer.render(
-                    baseImage,
-                    settings: recipe.watermark,
-                    date: asset.creationDate ?? Date()
-                )
-            } else {
-                previewImage = baseImage
+        if previewTask != nil {
+            previewDirty = true
+            return
+        }
+        startPreviewRender(source: source)
+    }
+
+    private func cancelPreviewRender() {
+        previewTask?.cancel()
+        previewTask = nil
+        previewDirty = false
+        previewGeneration &+= 1
+        isRenderingPreview = false
+    }
+
+    private func startPreviewRender(source: CIImage) {
+        previewGeneration &+= 1
+        let generation = previewGeneration
+        previewDirty = false
+        let recipeSnapshot = recipe
+        let faces = faceGeometries
+        let maskBox = (recipeSnapshot.hasBackdrop ? backdropMask : nil).map(SendableCIImage.init)
+        let sourceBox = SendableCIImage(image: source)
+        let needsWatermark = recipeSnapshot.watermark.isEnabled
+        let watermark = recipeSnapshot.watermark
+        let creationDate = asset.creationDate ?? Date()
+        isRenderingPreview = true
+        previewTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let context = CIContext()
+            let output = recipeSnapshot.apply(to: sourceBox.image, faces: faces, backdropMask: maskBox?.image)
+            let cgBox = context.createCGImage(output, from: output.extent).map(SendableCGImage.init)
+            let stats = cgBox.flatMap { ImageStatistics.analyze($0.image) }
+            await MainActor.run {
+                guard let self, self.previewGeneration == generation else { return }
+                self.previewTask = nil
+                self.isRenderingPreview = false
+                if self.previewDirty {
+                    self.previewDirty = false
+                    self.rerender()
+                    return
+                }
+                guard let cgImage = cgBox?.image else { return }
+                let baseImage = UIImage(cgImage: cgImage)
+                self.analysis = stats ?? self.sourceAnalysis
+                if needsWatermark {
+                    self.previewImage = WatermarkComposer.render(
+                        baseImage,
+                        settings: watermark,
+                        date: creationDate
+                    )
+                } else {
+                    self.previewImage = baseImage
+                }
             }
         }
     }
@@ -1468,28 +1569,47 @@ final class PhotoEditorModel {
             return
         }
 
-        let source = CIImage(cgImage: cgImage)
-        var exportMask: CIImage?
-        if recipe.hasBackdrop {
-            // 导出按全尺寸重新识别，边缘更干净；失败时退回预览蒙版缩放。
-            exportMask = BackdropRenderer.subjectMask(for: source) ?? backdropMask
-        }
-        var output = recipe.isIdentity ? source : recipe.apply(to: source, faces: faceGeometries, backdropMask: exportMask)
-        // 将裁剪/旋转后的图像平移到原点，确保导出完整内容
-        let extent = output.extent
-        output = output.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        let recipeSnapshot = recipe
+        let faces = faceGeometries
+        let fallbackMask = backdropMask.map(SendableCIImage.init)
+        let baseBox = SendableCGImage(image: cgImage)
+        let needsCompose = recipe.watermark.isEnabled || recipe.hasOverlays
+        let creationDate = asset.creationDate ?? Date()
+
+        // 全尺寸滤镜 / 背景虚化 / JPEG 编码放到后台执行，避免保存时卡住界面。
+        let rendered = await Task.detached(priority: .userInitiated) { () -> PhotoExportRender in
+            let context = CIContext()
+            let source = CIImage(cgImage: baseBox.image)
+            var exportMask: CIImage?
+            if recipeSnapshot.hasBackdrop {
+                // 导出按全尺寸重新识别，边缘更干净；失败时退回预览蒙版缩放。
+                exportMask = BackdropRenderer.subjectMask(for: source) ?? fallbackMask?.image
+            }
+            var output = recipeSnapshot.isIdentity ? source : recipeSnapshot.apply(to: source, faces: faces, backdropMask: exportMask)
+            // 将裁剪/旋转后的图像平移到原点，确保导出完整内容
+            let extent = output.extent
+            output = output.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            if needsCompose {
+                let base = context.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: colorSpace)
+                    .map(SendableCGImage.init)
+                return PhotoExportRender(baseImage: base, jpegData: nil)
+            } else {
+                let jpeg = context.jpegRepresentation(of: output, colorSpace: colorSpace, options: [:])
+                return PhotoExportRender(baseImage: nil, jpegData: jpeg)
+            }
+        }.value
 
         let data: Data?
-        if recipe.watermark.isEnabled || recipe.hasOverlays {
+        if needsCompose {
             // 水印/画框/文字与贴纸需要按像素绘制文字：先渲染滤镜结果，再由合成器统一加框、叠加文字并编码 JPEG。
-            if let baseCG = ciContext.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: colorSpace) {
+            if let baseCG = rendered.baseImage?.image {
                 var composed = UIImage(cgImage: baseCG)
                 if recipe.watermark.isEnabled {
                     composed = WatermarkComposer.render(
                         composed,
                         settings: recipe.watermark,
-                        date: asset.creationDate ?? Date()
+                        date: creationDate
                     )
                 }
                 if recipe.hasOverlays {
@@ -1500,7 +1620,7 @@ final class PhotoEditorModel {
                 data = nil
             }
         } else {
-            data = ciContext.jpegRepresentation(of: output, colorSpace: colorSpace, options: [:])
+            data = rendered.jpegData
         }
 
         guard let data else {

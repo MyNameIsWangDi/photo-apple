@@ -25,7 +25,7 @@ struct BackdropPanel: View {
 
             Text(model.backdropStatusText)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(backdrop.isEnabled ? EditorPalette.yellow : Color.white.opacity(0.38))
+                .foregroundStyle(backdrop.isEnabled || model.isDetectingBackdrop ? EditorPalette.yellow : Color.white.opacity(0.38))
                 .accessibilityIdentifier("backdrop-state")
 
             if let message = model.backdropMessage {
@@ -78,7 +78,7 @@ struct BackdropPanel: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 18) {
                 ForEach(BackdropStyle.allCases) { style in
-                    let isSelected = backdrop.style == style
+                    let isSelected = backdrop.style == style || (model.isDetectingBackdrop && model.pendingBackdropStyle == style)
                     Button {
                         model.setBackdropStyle(style)
                     } label: {
@@ -122,16 +122,28 @@ struct BackdropPanel: View {
 
     private var statusRow: some View {
         HStack(spacing: 6) {
-            Text(backdrop.style.subtitle)
+            Text((model.isDetectingBackdrop ? model.pendingBackdropStyle ?? backdrop.style : backdrop.style).subtitle)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
             Spacer(minLength: 4)
-            Text(backdrop.isEnabled ? "本地识别主体 · 原图不变" : "选择样式后自动识别人像或物体主体")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.36))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            if model.isDetectingBackdrop {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(EditorPalette.yellow)
+                    .accessibilityIdentifier("backdrop-detecting")
+                Text("正在识别人像或物体主体…")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(EditorPalette.yellow.opacity(0.8))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            } else {
+                Text(backdrop.isEnabled ? "本地识别主体 · 原图不变" : "选择样式后自动识别人像或物体主体")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.36))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
         }
         .padding(.horizontal, 20)
         .frame(height: 30)
