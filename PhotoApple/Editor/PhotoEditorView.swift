@@ -77,7 +77,7 @@ struct PhotoEditorView: View {
     private func flashCompareHint() {
         compareHintTask?.cancel()
         // 水印、裁剪、文字模式各有自己的状态提示，不再叠加对比提示。
-        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut || model.activeMode == .curves || model.activeMode == .hsl else {
+        guard model.activeMode == .adjust || model.activeMode == .filter || model.activeMode == .portrait || model.activeMode == .lut || model.activeMode == .curves || model.activeMode == .hsl || model.activeMode == .local else {
             showsCompareHint = false
             return
         }
@@ -135,6 +135,8 @@ struct PhotoEditorView: View {
             model.endCurveEditing()
         case .hsl:
             model.endHSLEditing()
+        case .local:
+            model.endLocalEditing()
         default:
             break
         }
@@ -252,6 +254,15 @@ struct PhotoEditorView: View {
                     )
                     .opacity(model.isComparing ? 0 : 1)
                 }
+
+                if model.activeMode == .local, !model.isComparing {
+                    LocalMaskOverlay(
+                        model: model,
+                        imageRect: imageRect,
+                        canvasSize: proxy.size
+                    )
+                    .transition(.opacity)
+                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
@@ -270,7 +281,7 @@ struct PhotoEditorView: View {
             .padding(.bottom, 4)
         }
         .contentShape(.rect)
-        .modifier(CompareGestureModifier(enabled: model.activeMode != .text && !model.recipe.isIdentity, model: model))
+        .modifier(CompareGestureModifier(enabled: model.activeMode != .text && model.activeMode != .local && !model.recipe.isIdentity, model: model))
         .animation(.snappy(duration: 0.22), value: model.activeMode)
         .animation(.snappy(duration: 0.22), value: model.isComparing)
     }
@@ -333,6 +344,14 @@ struct PhotoEditorView: View {
                 .padding(.vertical, 4)
                 .background(Color.black.opacity(0.45))
                 .allowsHitTesting(false)
+        } else if model.activeMode == .local {
+            Text("拖动画面移动作用区域")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.78))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.black.opacity(0.45))
+                .allowsHitTesting(false)
         } else if model.activeMode == .text, !model.recipe.overlays.isEmpty {
             Text("点选图层后拖动画面调整位置")
                 .font(.caption2)
@@ -377,6 +396,8 @@ struct PhotoEditorView: View {
                 CurvePanel(model: model)
             case .hsl:
                 HSLPanel(model: model)
+            case .local:
+                LocalPanel(model: model)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -508,6 +529,8 @@ struct PhotoEditorView: View {
         if env["PHOTOAPPLE_AUTO_OPEN_CURVES"] == "1" {
             try? await Task.sleep(for: .milliseconds(700))
             switchMode(.curves)
+            // 等面板插入动画与首次渲染稳定后再套用预设，避免截图环境读到旧曲线。
+            try? await Task.sleep(for: .milliseconds(450))
             if let rawPreset = env["PHOTOAPPLE_CURVE_PRESET"],
                let preset = ToneCurvePreset(rawValue: rawPreset) {
                 model.applyCurvePreset(preset)
@@ -537,6 +560,22 @@ struct PhotoEditorView: View {
                 if let saturation = rawSaturation { model.setHSLValue(saturation, for: .saturation) }
                 if let luminance = rawLuminance { model.setHSLValue(luminance, for: .luminance) }
                 model.endHSLEditing()
+            }
+        }
+
+        if env["PHOTOAPPLE_AUTO_OPEN_LOCAL"] == "1" {
+            try? await Task.sleep(for: .milliseconds(700))
+            switchMode(.local)
+            try? await Task.sleep(for: .milliseconds(350))
+            if let rawPreset = env["PHOTOAPPLE_LOCAL_PRESET"],
+               let preset = LocalPreset(rawValue: rawPreset) {
+                model.applyLocalPreset(preset)
+            } else if model.recipe.local.isIdentity {
+                model.applyLocalPreset(.brightenSubject)
+            }
+            if let rawSection = env["PHOTOAPPLE_LOCAL_SECTION"],
+               let section = LocalSection(rawValue: rawSection) {
+                model.selectLocalSection(section)
             }
         }
 

@@ -375,6 +375,47 @@ final class FeatureFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhotoEditorLocalMaskAppliesPresetAndResets() throws {
+        let app = launchLibrary()
+        openFirstPhotoEditor(app)
+
+        let localMode = app.buttons["局部调整"]
+        XCTAssertTrue(localMode.waitForExistence(timeout: 8), "内联工作台应提供局部调整模式")
+        localMode.tap()
+
+        let state = app.staticTexts["local-state"]
+        XCTAssertTrue(state.waitForExistence(timeout: 10), "局部面板应显示调整状态")
+        XCTAssertEqual(state.label, "未调整")
+
+        let preset = app.buttons["local-preset-brightenSubject"]
+        XCTAssertTrue(preset.waitForExistence(timeout: 8), "局部面板应提供提亮主体预设")
+        preset.tap()
+        let adjusted = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "已调整"),
+            object: state
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [adjusted], timeout: 6), .completed, "套用局部预设后状态应显示已调整")
+
+        let toneTab = app.buttons["local-section-tone"]
+        XCTAssertTrue(toneTab.exists, "局部面板应提供光影分区")
+        toneTab.tap()
+        let exposure = app.sliders["local-slider-exposure"]
+        XCTAssertTrue(exposure.waitForExistence(timeout: 6), "光影分区应提供曝光滑杆")
+        exposure.adjust(toNormalizedSliderPosition: 0.72)
+
+        let reset = app.buttons["local-reset"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        let resetExpectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "未调整"),
+            object: state
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [resetExpectation], timeout: 6), .completed, "重置局部调整后应恢复未调整")
+
+        app.buttons["editor-close"].tap()
+    }
+
+    @MainActor
     func testPhotoEditorCropPerspectiveAdjustsAndResets() throws {
         let app = launchLibrary()
         openFirstPhotoEditor(app)

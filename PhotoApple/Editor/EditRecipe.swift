@@ -240,6 +240,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var fade: Double = 0            // 0...1，胶片褪色/抬黑
     var curve = ToneCurveSettings() // V15：RGB 主曲线 + 红/绿/蓝分通道曲线
     var hsl = HSLSettings()         // V16：八通道分色（红/橙/黄/绿/青/蓝/紫/洋红）
+    var local = LocalAdjustment()   // V18：局部调整（径向/线性渐变蒙版）
     var cropAspect: CropAspect = .original
     var rotateQuarterTurns: Int = 0 // 0...3，顺时针 90° 的倍数
     var flipHorizontal: Bool = false
@@ -270,7 +271,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case exposure, contrast, saturation, vibrance, temperature, tint
         case highlights, shadows, clarity, glow, sharpness, hue, vignette, grain, fade
-        case curve, hsl
+        case curve, hsl, local
         case cropAspect, rotateQuarterTurns, flipHorizontal, straighten, perspective
         case watermark, portrait, overlays
         case lutID, lutIntensity, logProfile, logExposure, logTemperature, logTint, logStrength
@@ -296,6 +297,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         fade = try container.decodeIfPresent(Double.self, forKey: .fade) ?? 0
         curve = try container.decodeIfPresent(ToneCurveSettings.self, forKey: .curve) ?? ToneCurveSettings()
         hsl = try container.decodeIfPresent(HSLSettings.self, forKey: .hsl) ?? HSLSettings()
+        local = try container.decodeIfPresent(LocalAdjustment.self, forKey: .local) ?? LocalAdjustment()
         cropAspect = try container.decodeIfPresent(CropAspect.self, forKey: .cropAspect) ?? .original
         rotateQuarterTurns = try container.decodeIfPresent(Int.self, forKey: .rotateQuarterTurns) ?? 0
         flipHorizontal = try container.decodeIfPresent(Bool.self, forKey: .flipHorizontal) ?? false
@@ -324,6 +326,9 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
 
     /// 是否调整了分色（HSL）。
     var hasHSL: Bool { !hsl.isIdentity }
+
+    /// 是否设置了局部调整（径向/线性渐变蒙版）。
+    var hasLocalAdjustment: Bool { !local.isIdentity }
 
     /// 是否使用了 LUT / LOG / 分色等专业色彩管线。
     var hasProColorLook: Bool { hasLUT || hasLogConversion || hasHSL }
@@ -367,6 +372,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && fade == 0
             && !hasCurve
             && !hasHSL
+            && !hasLocalAdjustment
             && !hasCropOrRotation
             && !hasWatermark
             && !hasPortrait
@@ -466,6 +472,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         live.flipHorizontal = false
         live.straighten = 0
         live.perspective = PerspectiveSettings()
+        live.local = LocalAdjustment()
         live.grain = 0
         live.watermark = WatermarkSettings()
         live.overlays = []
@@ -663,6 +670,11 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
                     }
                 }
             }
+        }
+
+        // V18：局部调整在翻转/旋转/裁剪之前按原图坐标施加蒙版，保证与画布预览一致。
+        if hasLocalAdjustment {
+            image = LocalAdjustmentRenderer.apply(local, to: image)
         }
 
         image = image.cropped(to: input.extent)

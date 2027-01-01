@@ -15,6 +15,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     case lut
     case curves
     case hsl
+    case local
 
     var id: String { rawValue }
 
@@ -29,6 +30,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .lut: return "LUT"
         case .curves: return "曲线"
         case .hsl: return "分色"
+        case .local: return "局部"
         }
     }
 
@@ -43,6 +45,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .lut: return "cube.transparent"
         case .curves: return "chart.line.uptrend.xyaxis"
         case .hsl: return "paintpalette"
+        case .local: return "circle.dashed"
         }
     }
 
@@ -58,6 +61,7 @@ nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
         case .lut: return "LUT 与 LOG"
         case .curves: return "色彩曲线"
         case .hsl: return "HSL 分色"
+        case .local: return "局部调整"
         }
     }
 }
@@ -299,6 +303,7 @@ final class PhotoEditorModel {
     var selectedLOGTool: LOGTool = .exposure
     var selectedCurveChannel: CurveChannel = .master
     var selectedHSLBand: HSLBand = .red
+    var localSection: LocalSection = .mask
     var exportedCubeURL: URL?
     var lutStatusMessage: String?
 
@@ -364,6 +369,7 @@ final class PhotoEditorModel {
     private var lutBaseline: EditRecipe?
     private var curveBaseline: EditRecipe?
     private var hslBaseline: EditRecipe?
+    private var localBaseline: EditRecipe?
 
     init(asset: PHAsset) {
         self.asset = asset
@@ -699,6 +705,7 @@ final class PhotoEditorModel {
     func endHSLEditing() {
         guard let baseline = hslBaseline else { return }
         hslBaseline = nil
+        localBaseline = nil
         recordHistory(from: baseline)
     }
 
@@ -708,6 +715,7 @@ final class PhotoEditorModel {
         updated.hsl.reset(selectedHSLBand)
         guard updated != recipe else { return }
         hslBaseline = nil
+        localBaseline = nil
         recordHistory(from: baseline)
         recipe = updated
         exportedCubeURL = nil
@@ -721,11 +729,93 @@ final class PhotoEditorModel {
         updated.hsl.resetAll()
         guard updated != recipe else { return }
         hslBaseline = nil
+        localBaseline = nil
         recordHistory(from: baseline)
         recipe = updated
         exportedCubeURL = nil
         rerender()
         statusMessage = "已重置全部分色"
+    }
+
+    // MARK: - Local adjustments (V18)
+
+    func selectLocalSection(_ section: LocalSection) {
+        localSection = section
+    }
+
+    func beginLocalEditing() {
+        if localBaseline == nil {
+            localBaseline = recipe
+        }
+    }
+
+    func endLocalEditing() {
+        guard let baseline = localBaseline else { return }
+        localBaseline = nil
+        recordHistory(from: baseline)
+    }
+
+    func setLocalKind(_ kind: LocalMaskKind) {
+        guard recipe.local.kind != kind else { return }
+        var updated = recipe
+        updated.local.kind = kind
+        applyRecipe(updated, preset: nil)
+    }
+
+    func toggleLocalInvert() {
+        var updated = recipe
+        updated.local.invertMask.toggle()
+        applyRecipe(updated, preset: nil)
+    }
+
+    func setLocalCenter(x: Double, y: Double) {
+        setLocal { item in
+            item.centerX = min(max(x, 0), 1)
+            item.centerY = min(max(y, 0), 1)
+        }
+    }
+
+    func setLocalRadius(_ value: Double) { setLocal { $0.radius = value } }
+    func setLocalFeather(_ value: Double) { setLocal { $0.feather = value } }
+    func setLocalAngle(_ value: Double) { setLocal { $0.angle = value } }
+    func setLocalTransition(_ value: Double) { setLocal { $0.transition = value } }
+    func setLocalExposure(_ value: Double) { setLocal { $0.exposure = value } }
+    func setLocalContrast(_ value: Double) { setLocal { $0.contrast = value } }
+    func setLocalSaturation(_ value: Double) { setLocal { $0.saturation = value } }
+    func setLocalVibrance(_ value: Double) { setLocal { $0.vibrance = value } }
+    func setLocalTemperature(_ value: Double) { setLocal { $0.temperature = value } }
+    func setLocalTint(_ value: Double) { setLocal { $0.tint = value } }
+    func setLocalHue(_ value: Double) { setLocal { $0.hue = value } }
+
+    func applyLocalPreset(_ preset: LocalPreset) {
+        var updated = recipe
+        updated.local = preset.adjustment()
+        guard updated != recipe else {
+            statusMessage = "已应用“\(preset.title)”"
+            return
+        }
+        applyRecipe(updated, preset: nil)
+        statusMessage = "已应用“\(preset.title)”局部预设"
+    }
+
+    func resetLocal() {
+        guard recipe.hasLocalAdjustment || recipe.local != LocalAdjustment() else { return }
+        var updated = recipe
+        updated.local = LocalAdjustment()
+        applyRecipe(updated, preset: nil)
+        statusMessage = "已重置局部调整"
+    }
+
+    private func setLocal(_ mutate: (inout LocalAdjustment) -> Void) {
+        if localBaseline == nil {
+            localBaseline = recipe
+        }
+        var updated = recipe
+        mutate(&updated.local)
+        guard updated != recipe else { return }
+        recipe = updated
+        exportedCubeURL = nil
+        rerender()
     }
 
     // MARK: - Adjustments
@@ -1143,6 +1233,7 @@ final class PhotoEditorModel {
         lutBaseline = nil
         curveBaseline = nil
         hslBaseline = nil
+        localBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -1161,6 +1252,7 @@ final class PhotoEditorModel {
         lutBaseline = nil
         curveBaseline = nil
         hslBaseline = nil
+        localBaseline = nil
         exportedCubeURL = nil
         rerender()
     }
@@ -1199,6 +1291,7 @@ final class PhotoEditorModel {
         lutBaseline = nil
         curveBaseline = nil
         hslBaseline = nil
+        localBaseline = nil
         exportedCubeURL = nil
         recipe = newRecipe
         activePreset = preset
