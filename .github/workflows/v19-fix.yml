@@ -1,5 +1,5 @@
 name: V19 Fix
-# temporary: dispatch iOS CI after runner capacity failure
+# temporary: dispatch CI error report manual-dump for latest TestResults
 on:
   push:
     paths:
@@ -11,7 +11,7 @@ jobs:
   dispatch:
     runs-on: ubuntu-latest
     steps:
-      - name: Dispatch iOS CI
+      - name: Dispatch ci-errors manual dump
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ios.yml --ref main
+        run: gh workflow run ci-errors.yml --ref main
