@@ -1198,6 +1198,8 @@ struct VideoEditorView: View {
             model.activeTab = tab
         }
         model.pausePlayback()
+        try? await Task.sleep(for: .milliseconds(1500))
+        DebugScreenshotMarker.markReady()
     }
     #endif
 }

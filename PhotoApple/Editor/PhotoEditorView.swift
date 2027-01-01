@@ -627,6 +627,14 @@ struct PhotoEditorView: View {
                 }
             }
         }
+
+        // 等主体识别 / 重渲染 / 缩略图生成完成，再通知 CI 截图脚本拍摄。
+        for _ in 0..<120 {
+            if !model.isLoading && !model.isDetectingBackdrop && model.thumbnailsReady { break }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        try? await Task.sleep(for: .milliseconds(1200))
+        DebugScreenshotMarker.markReady()
     }
     #endif
 }

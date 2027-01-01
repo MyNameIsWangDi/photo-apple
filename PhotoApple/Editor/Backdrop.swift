@@ -108,7 +108,13 @@ nonisolated enum BackdropRenderer {
         let working = normalized.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
         let workingExtent = working.extent
         guard workingExtent.width > 15, workingExtent.height > 15 else { return nil }
-        let handler = VNImageRequestHandler(ciImage: working, orientation: .up, options: [:])
+        let renderContext = CIContext(options: nil)
+        let handler: VNImageRequestHandler
+        if let workingCG = renderContext.createCGImage(working, from: workingExtent) {
+            handler = VNImageRequestHandler(cgImage: workingCG, orientation: .up, options: [:])
+        } else {
+            handler = VNImageRequestHandler(ciImage: working, orientation: .up, options: [:])
+        }
 
         var bestMask: CIImage?
         var bestStrength = 0
@@ -129,10 +135,98 @@ nonisolated enum BackdropRenderer {
             bestStrength = converted.strength
             bestSource = "foreground"
         }
+        // Vision 置信度极低（例如模拟器或逆光 / 遮挡导致分割失败）时：
+        // 检测到人脸则退回首屏级椭圆形人像蒙版，避免把整张图都当成背景虚化；无人脸则明确返回空。
+        if bestStrength <= 24 {
+            if let fallback = faceFallbackMask(for: working, targetExtent: extent) {
+                bestMask = fallback
+                bestStrength = 255
+                bestSource = "faceFallback"
+            } else {
+                bestMask = nil
+                bestStrength = 0
+                bestSource = "none"
+            }
+        }
         #if DEBUG
         print("[Backdrop] subjectMask source=\(bestSource) strength=\(bestStrength)")
         #endif
         return bestMask
+    }
+
+    /// 低置信度兜底：基于人脸检测画一个覆盖头部到上身的柔边椭圆蒙版（白=主体，黑=背景）。
+    private static func faceFallbackMask(for working: CIImage, targetExtent: CGRect) -> CIImage? {
+        let workingExtent = working.extent
+        guard workingExtent.width > 15, workingExtent.height > 15 else { return nil }
+        let context = CIContext(options: nil)
+        let detector = CIDetector(
+            ofType: CIDetectorTypeFace,
+            context: context,
+            options: [CIDetectorAccuracy: CIDetectorAccuracyLow]
+        )
+        guard let faces = detector?.features(in: working),
+              let face = faces.max(by: { ($0.bounds.width * $0.bounds.height) < ($1.bounds.width * $1.bounds.height) }) else {
+            return nil
+        }
+        let bounds = face.bounds
+        guard bounds.width > 1, bounds.height > 1 else { return nil }
+        let nx = (bounds.midX - workingExtent.minX) / workingExtent.width
+        let ny = (bounds.midY - workingExtent.minY) / workingExtent.height
+        let nw = bounds.width / workingExtent.width
+        let nh = bounds.height / workingExtent.height
+
+        let width = Int(targetExtent.width.rounded())
+        let height = Int(targetExtent.height.rounded())
+        guard width > 15, height > 15 else { return nil }
+
+        // 以脸部为中心向下扩展，覆盖头发、肩膀与上半身。
+        let centerX = (nx + targetExtent.minX / targetExtent.width) * CGFloat(width)
+        let centerY = (ny + targetExtent.minY / targetExtent.height) * CGFloat(height) - nh * CGFloat(height) * 0.9
+        let rx = max(CGFloat(width) * 0.34, nw * CGFloat(width) * 1.5)
+        let ry = max(CGFloat(height) * 0.40, nh * CGFloat(height) * 2.4)
+        let clampedX = min(max(centerX, 0), CGFloat(width))
+        let clampedY = min(max(centerY, 0), CGFloat(height))
+
+        guard let colorSpace = CGColorSpaceCreateDeviceGray(),
+              let bitmap = CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.none.rawValue
+              ) else {
+            return nil
+        }
+        bitmap.setFillColor(gray: 0, alpha: 1)
+        bitmap.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let colors = [
+            CGColor(gray: 1, alpha: 1),
+            CGColor(gray: 1, alpha: 1),
+            CGColor(gray: 0, alpha: 1)
+        ] as CFArray
+        guard let gradient = CGGradient(colorsSpace: colorSpace, colors: colors, locations: [0, 0.66, 1]) else {
+            return nil
+        }
+        bitmap.saveGState()
+        bitmap.translateBy(x: clampedX, y: clampedY)
+        bitmap.scaleBy(x: rx, y: ry)
+        bitmap.drawRadialGradient(
+            gradient,
+            startCenter: .zero,
+            startRadius: 0,
+            endCenter: .zero,
+            endRadius: 1,
+            options: [.drawsAfterEndLocation]
+        )
+        bitmap.restoreGState()
+        guard let cgMask = bitmap.makeImage() else { return nil }
+        var image = CIImage(cgImage: cgMask)
+        if targetExtent.minX != 0 || targetExtent.minY != 0 {
+            image = image.transformed(by: CGAffineTransform(translationX: targetExtent.minX, y: targetExtent.minY))
+        }
+        return image.cropped(to: targetExtent)
     }
 
     /// 把 Vision 输出的像素缓冲显式转成单通道灰度蒙版。

@@ -4,6 +4,11 @@ import Foundation
 import Observation
 import UIKit
 
+/// 跨后台任务传递已渲染完成的位图（CGImage 创建后不可变）。
+nonisolated struct SendableCGImage: @unchecked Sendable {
+    let image: CGImage
+}
+
 /// 编辑器底部工作台的一级模式。
 nonisolated enum EditorMode: String, CaseIterable, Identifiable, Sendable {
     case adjust
@@ -303,6 +308,7 @@ final class PhotoEditorModel {
     var selectedOverlayID: UUID?
     var filterThumbnails: [EditPreset: UIImage] = [:]
     var lutThumbnails: [String: UIImage] = [:]
+    var thumbnailsReady = false
     var importedLUTs: [ImportedLUT] = []
     var selectedLOGTool: LOGTool = .exposure
     var selectedCurveChannel: CurveChannel = .master
@@ -363,6 +369,7 @@ final class PhotoEditorModel {
 
     private let imageManager = PHCachingImageManager()
     private let ciContext = CIContext()
+    @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     private var sourceCIImage: CIImage?
     private var sourceAnalysis: ImageAnalysis?
     private let maxPreviewDimension: CGFloat = 1600
@@ -410,15 +417,15 @@ final class PhotoEditorModel {
             sourceAnalysis = ImageStatistics.analyze(cgImage)
             analysis = sourceAnalysis
             faceGeometries = FaceDetector.detectAll(in: cgImage)
-            generateFilterThumbnails()
             refreshLUTLibrary()
         } else {
             errorMessage = "无法解析照片像素"
         }
     }
 
-    /// 预生成滤镜缩略图，让用户在套用前就能看到真实效果。
-    private func generateFilterThumbnails() {
+    /// 后台异步生成滤镜 / LUT 缩略图，避免 1600px 原图打开时主线程被十几秒的渲染阻塞。
+    /// 原图与预览先上屏，缩略图完成后在主线程一次性刷新。
+    private func scheduleThumbnailGeneration() {
         guard let originalImage else { return }
         let side: CGFloat = 132
         let format = UIGraphicsImageRendererFormat()
@@ -431,51 +438,48 @@ final class PhotoEditorModel {
             originalImage.draw(in: CGRect(origin: origin, size: drawSize))
         }
         guard let squareCG = square.cgImage else { return }
-        let squareCI = CIImage(cgImage: squareCG)
-        var results: [EditPreset: UIImage] = [.original: square]
-        for preset in EditPreset.allCases where preset != .original {
-            let output = preset.recipe.apply(to: squareCI, face: nil)
-            if let cg = ciContext.createCGImage(output, from: output.extent) {
-                results[preset] = UIImage(cgImage: cg)
+        let base = SendableCGImage(image: squareCG)
+        let lutIDs = lutItems.map(\.id)
+        thumbnailTask?.cancel()
+        thumbnailsReady = false
+        thumbnailTask = Task.detached(priority: .utility) { [weak self] in
+            let context = CIContext()
+            let squareCI = CIImage(cgImage: base.image)
+            var filters: [EditPreset: SendableCGImage] = [.original: base]
+            for preset in EditPreset.allCases where preset != .original {
+                if Task.isCancelled { return }
+                let output = preset.recipe.apply(to: squareCI, face: nil)
+                if let cg = context.createCGImage(output, from: output.extent) {
+                    filters[preset] = SendableCGImage(image: cg)
+                }
+            }
+            var luts: [String: SendableCGImage] = [:]
+            for id in lutIDs {
+                if Task.isCancelled { return }
+                var sample = EditRecipe()
+                sample.lutID = id
+                sample.lutIntensity = 1
+                let output = sample.apply(to: squareCI, faces: [])
+                if let cg = context.createCGImage(output, from: output.extent) {
+                    luts[id] = SendableCGImage(image: cg)
+                }
+            }
+            await MainActor.run {
+                guard let self, self.originalImage != nil else { return }
+                self.filterThumbnails = filters.mapValues { UIImage(cgImage: $0.image) }
+                self.lutThumbnails = luts.mapValues { UIImage(cgImage: $0.image) }
+                self.thumbnailsReady = true
             }
         }
-        filterThumbnails = results
-        generateLUTThumbnails(from: squareCI)
     }
 
     // MARK: - LUT & LOG
 
-    /// 载入本地导入的 LUT 列表并按需生成缩略图。
+    /// 载入本地导入的 LUT 列表，并在后台刷新滤镜 / LUT 缩略图。
     func refreshLUTLibrary() {
         importedLUTs = LUTStore.shared.importedLUTs()
-        guard let originalImage else { return }
-        let side: CGFloat = 132
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-            let scale = max(side / max(originalImage.size.width, 1), side / max(originalImage.size.height, 1))
-            let drawSize = CGSize(width: originalImage.size.width * scale, height: originalImage.size.height * scale)
-            let origin = CGPoint(x: (side - drawSize.width) / 2, y: (side - drawSize.height) / 2)
-            originalImage.draw(in: CGRect(origin: origin, size: drawSize))
-        }
-        if let cg = square.cgImage {
-            generateLUTThumbnails(from: CIImage(cgImage: cg))
-        }
-    }
-
-    private func generateLUTThumbnails(from squareCI: CIImage) {
-        var results: [String: UIImage] = [:]
-        for item in lutItems {
-            var sample = EditRecipe()
-            sample.lutID = item.id
-            sample.lutIntensity = 1
-            let output = sample.apply(to: squareCI, faces: [])
-            if let cg = ciContext.createCGImage(output, from: output.extent) {
-                results[item.id] = UIImage(cgImage: cg)
-            }
-        }
-        lutThumbnails = results
+        guard originalImage != nil else { return }
+        scheduleThumbnailGeneration()
     }
 
     /// 打开 LUT 面板时记录基准，整段 LUT / LOG 编辑合并为一条撤销记录。
