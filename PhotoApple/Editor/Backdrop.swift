@@ -111,14 +111,96 @@ nonisolated enum BackdropRenderer {
         let handler = VNImageRequestHandler(ciImage: working, orientation: .up, options: [:])
 
         if let buffer = foregroundMaskBuffer(handler: handler),
-           let mask = scaledMask(CIImage(cvPixelBuffer: buffer), to: extent) {
+           let raw = grayscaleImage(from: buffer),
+           let mask = scaledMask(raw, to: extent),
+           maskHasContent(mask) {
             return mask
         }
         if let buffer = personMaskBuffer(handler: handler),
-           let mask = scaledMask(CIImage(cvPixelBuffer: buffer), to: extent) {
+           let raw = grayscaleImage(from: buffer),
+           let mask = scaledMask(raw, to: extent),
+           maskHasContent(mask) {
             return mask
         }
         return nil
+    }
+
+    /// 把 Vision 输出的像素缓冲显式转成单通道灰度图。
+    /// Vision 的浮点蒙版直接交给 CIBlendWithMask 时可能被当成透明黑色，导致整张图被当作背景；
+    /// 这里逐行拷贝为 8-bit 灰度位图，确保白色=主体、黑色=背景。
+    private static func grayscaleImage(from buffer: CVPixelBuffer) -> CIImage? {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let width = CVPixelBufferGetWidth(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        let format = CVPixelBufferGetPixelFormatType(buffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+        guard width > 1, height > 1, bytesPerRow > 0, let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        switch format {
+        case kCVPixelFormatType_OneComponent8:
+            for y in 0..<height {
+                let row = base.advanced(by: y * bytesPerRow).assumingMemoryBound(to: UInt8.self)
+                for x in 0..<width {
+                    pixels[y * width + x] = row[x]
+                }
+            }
+        case kCVPixelFormatType_OneComponent32Float:
+            for y in 0..<height {
+                let row = base.advanced(by: y * bytesPerRow).assumingMemoryBound(to: Float32.self)
+                for x in 0..<width {
+                    let value = min(max(row[x], 0), 1)
+                    pixels[y * width + x] = UInt8((value * 255).rounded())
+                }
+            }
+        default:
+            return nil
+        }
+
+        let data = Data(pixels)
+        guard let provider = CGDataProvider(data: data as CFData),
+              let cgImage = CGImage(
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bitsPerPixel: 8,
+                bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGBitmapInfo(rawValue: 0),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: true,
+                intent: .defaultIntent
+              ) else {
+            return nil
+        }
+        return CIImage(cgImage: cgImage)
+    }
+
+    /// 用 8×8 缩略图抽查蒙版是否真的有主体，避免全黑蒙版把整张图当成背景。
+    private static func maskHasContent(_ mask: CIImage) -> Bool {
+        let extent = mask.extent
+        guard extent.width > 1, extent.height > 1 else { return false }
+        var buffer = [UInt8](repeating: 0, count: 8 * 8 * 4)
+        let scaled = mask.transformed(by: CGAffineTransform(
+            scaleX: 8 / extent.width,
+            y: 8 / extent.height
+        ))
+        let context = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
+        context.render(
+            scaled,
+            toBitmap: &buffer,
+            rowBytes: 8 * 4,
+            bounds: CGRect(x: 0, y: 0, width: 8, height: 8),
+            format: .RGBA8,
+            colorSpace: CGColorSpaceCreateDeviceRGB()
+        )
+        var peak: UInt8 = 0
+        for index in stride(from: 0, to: buffer.count, by: 4) {
+            peak = max(peak, buffer[index])
+        }
+        return peak > 12
     }
 
     private static func foregroundMaskBuffer(handler: VNImageRequestHandler) -> CVPixelBuffer? {
