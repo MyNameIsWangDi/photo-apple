@@ -149,7 +149,6 @@ nonisolated enum BackdropRenderer {
             }
         }
         #if DEBUG
-        print("[Backdrop] subjectMask source=\(bestSource) strength=\(bestStrength)")
         #endif
         return bestMask
     }
@@ -265,7 +264,6 @@ nonisolated enum BackdropRenderer {
             }
         }
         #if DEBUG
-        print("[Backdrop] mask kind=\(bestKind) \(bestWidth)x\(bestHeight) strength=\(bestStrength)")
         #endif
 
         let data = Data(normalized)
@@ -387,7 +385,6 @@ nonisolated enum BackdropRenderer {
             peak = max(peak, Int(value))
         }
         #if DEBUG
-        print("[Backdrop] render rgbRange=\(rgbRange) alphaRange=\(alphaRange) useAlpha=\(useAlpha) peak=\(peak)")
         #endif
         return (pixels, width, height, peak)
     }

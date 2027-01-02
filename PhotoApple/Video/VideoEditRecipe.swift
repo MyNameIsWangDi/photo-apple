@@ -7,7 +7,9 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
     case exposure
     case contrast
     case saturation
+    case vibrance
     case temperature
+    case tint
     case highlights
     case shadows
 
@@ -18,7 +20,9 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
         case .exposure: return "曝光"
         case .contrast: return "对比度"
         case .saturation: return "饱和度"
+        case .vibrance: return "自然饱和度"
         case .temperature: return "色温"
+        case .tint: return "色调"
         case .highlights: return "高光"
         case .shadows: return "阴影"
         }
@@ -31,7 +35,9 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
         case .exposure: return "sun.max.fill"
         case .contrast: return "circle.lefthalf.filled"
         case .saturation: return "drop.fill"
+        case .vibrance: return "paintpalette.fill"
         case .temperature: return "thermometer.medium"
+        case .tint: return "eyedropper"
         case .highlights: return "sun.haze.fill"
         case .shadows: return "moon.fill"
         }
@@ -42,7 +48,9 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
         case .exposure: return -2.0...2.0
         case .contrast: return 0.5...1.5
         case .saturation: return 0.0...2.0
+        case .vibrance: return -1.0...1.0
         case .temperature: return 4000.0...9000.0
+        case .tint: return -1.0...1.0
         case .highlights: return -1.0...1.0
         case .shadows: return -1.0...1.0
         }
@@ -52,6 +60,7 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .exposure: return 0
         case .contrast, .saturation: return 1
+        case .vibrance, .tint: return 0
         case .temperature: return 6500
         case .highlights, .shadows: return 0
         }
@@ -62,7 +71,9 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
         case .exposure: return recipe.exposure
         case .contrast: return recipe.contrast
         case .saturation: return recipe.saturation
+        case .vibrance: return recipe.vibrance
         case .temperature: return recipe.temperature
+        case .tint: return recipe.tint
         case .highlights: return recipe.highlights
         case .shadows: return recipe.shadows
         }
@@ -74,7 +85,9 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
         case .exposure: recipe.exposure = clamped
         case .contrast: recipe.contrast = clamped
         case .saturation: recipe.saturation = clamped
+        case .vibrance: recipe.vibrance = clamped
         case .temperature: recipe.temperature = clamped
+        case .tint: recipe.tint = clamped
         case .highlights: recipe.highlights = clamped
         case .shadows: recipe.shadows = clamped
         }
@@ -84,8 +97,8 @@ nonisolated enum VideoGradeTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .exposure: return String(format: "%+.2f EV", value)
         case .contrast, .saturation: return String(format: "%.2f", value)
+        case .vibrance, .tint, .highlights, .shadows: return String(format: "%+.0f", value * 100)
         case .temperature: return "\(Int(value.rounded()))K"
-        case .highlights, .shadows: return String(format: "%+.0f", value * 100)
         }
     }
 }
@@ -104,7 +117,9 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
     var exposure: Double = 0
     var contrast: Double = 1
     var saturation: Double = 1
+    var vibrance: Double = 0
     var temperature: Double = 6500
+    var tint: Double = 0
     var highlights: Double = 0
     var shadows: Double = 0
 
@@ -133,7 +148,9 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
         abs(exposure) > 0.0001
             || abs(contrast - 1) > 0.0001
             || abs(saturation - 1) > 0.0001
+            || abs(vibrance) > 0.0001
             || abs(temperature - 6500) > 0.01
+            || abs(tint) > 0.0001
             || abs(highlights) > 0.0001
             || abs(shadows) > 0.0001
     }
@@ -152,7 +169,9 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
         recipe.exposure = exposure
         recipe.contrast = contrast
         recipe.saturation = saturation
+        recipe.vibrance = vibrance
         recipe.temperature = temperature
+        recipe.tint = tint
         recipe.highlights = highlights
         recipe.shadows = shadows
         return recipe
@@ -170,7 +189,9 @@ nonisolated struct VideoEditRecipe: Equatable, Sendable {
         copy.exposure = min(max(exposure, -2), 2)
         copy.contrast = min(max(contrast, 0.5), 1.5)
         copy.saturation = min(max(saturation, 0), 2)
+        copy.vibrance = min(max(vibrance, -1), 1)
         copy.temperature = min(max(temperature, 4000), 9000)
+        copy.tint = min(max(tint, -1), 1)
         copy.highlights = min(max(highlights, -1), 1)
         copy.shadows = min(max(shadows, -1), 1)
         copy.logExposure = min(max(logExposure, -3), 3)

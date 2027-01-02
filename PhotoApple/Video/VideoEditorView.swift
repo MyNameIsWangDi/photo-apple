@@ -957,8 +957,9 @@ struct VideoEditorView: View {
                 Text(model.selectedGradeTool.title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.72))
-                    .frame(width: 44, alignment: .leading)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .frame(width: 60, alignment: .leading)
 
                 Slider(
                     value: Binding(

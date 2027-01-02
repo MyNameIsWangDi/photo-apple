@@ -403,7 +403,7 @@ struct LUTAndLogTests {
     }
 
     @Test func videoGradeToolsAreComplete() {
-        #expect(VideoGradeTool.allCases.count == 6)
+        #expect(VideoGradeTool.allCases.count == 8)
         var recipe = VideoEditRecipe()
         for tool in VideoGradeTool.allCases {
             #expect(!tool.title.isEmpty)
@@ -415,6 +415,22 @@ struct LUTAndLogTests {
             tool.set(tool.neutralValue, in: &recipe)
         }
         #expect(!recipe.hasGrade)
+    }
+
+    @Test func videoGradeVibranceAndTintMapToColorRecipe() {
+        var recipe = VideoEditRecipe()
+        recipe.vibrance = 0.45
+        recipe.tint = -0.3
+        recipe.contrast = 9
+        #expect(recipe.hasGrade)
+        let mapped = recipe.colorRecipe()
+        #expect(abs(mapped.vibrance - 0.45) < 0.0001)
+        #expect(abs(mapped.tint + 0.3) < 0.0001)
+        // 钳制后再映射，避免越界传给 Core Image。
+        let clamped = recipe.clamped(duration: 5)
+        #expect(clamped.contrast == 1.5)
+        #expect(abs(clamped.vibrance - 0.45) < 0.0001)
+        #expect(abs(clamped.tint + 0.3) < 0.0001)
     }
 
     // MARK: - 相机 Apple Log

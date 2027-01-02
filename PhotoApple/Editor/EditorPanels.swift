@@ -57,8 +57,9 @@ struct AdjustPanel: View {
             Text(model.selectedTool.title)
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.58))
-                .frame(width: 32, alignment: .leading)
                 .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .frame(width: 60, alignment: .leading)
 
             Slider(
                 value: Binding(

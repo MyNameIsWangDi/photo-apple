@@ -44,7 +44,7 @@ struct SettingsView: View {
                     specRow("视频", "HEVC · 支持 Apple Log 10-bit")
                     specRow("编辑方式", "页面内联工作台 · 16 项调整 + 曲线 + 分色 + 局部 + 背景 + LUT 面板")
                     specRow("LUT 与 LOG", "12 款电影 LUT · .cube 导入 / 导出 · 6 种 LOG 还原")
-                    specRow("视频调色", "LOG 还原 · LUT · 曝光 / 对比 / 饱和 / 色温 / 高光 / 阴影 · 裁剪静音")
+                    specRow("视频调色", "LOG 还原 · LUT · 8 项调色 · 裁剪变速 / 静音")
                     specRow("人像与美妆", "多人脸 · 磨皮 · 妆容 · 一键美颜")
                     specRow("裁剪与旋转", "9 种比例 · 拉直 · 镜像")
                     specRow("水印边框", "白边 / 杂志 / 拍立得 · 副标题")
