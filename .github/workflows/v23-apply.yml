@@ -1,0 +1,26 @@
+name: V23 Apply
+
+on:
+  push:
+    paths:
+      - .github/workflows/v23-apply.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply V23 files
+        run: |
+          curl -fsSL "https://aka.doubaocdn.com/s/Y88C95dWVK" -o /tmp/v23.tar.gz
+          tar -xzf /tmp/v23.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PhotoApple/Editor/Backdrop.swift PhotoApple/Editor/EditorPanels.swift PhotoApple/Video/VideoEditRecipe.swift PhotoApple/Video/VideoEditorView.swift PhotoAppleTests/LUTAndLogTests.swift PhotoApple/Settings/SettingsView.swift README.md project.yml
+          git commit -m "feat(video): add vibrance and tint grading, widen adjustment labels (V23)"
+          git push origin HEAD:main
