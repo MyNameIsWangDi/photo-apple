@@ -118,14 +118,12 @@ nonisolated enum BackdropRenderer {
 
         var bestMask: CIImage?
         var bestStrength = 0
-        var bestSource = "none"
         // 人像分割稳定可靠，先作为基线；前景实例蒙版对宠物 / 静物更通用，信号更强时覆盖。
         if let buffer = personMaskBuffer(handler: handler),
            let converted = grayscaleImage(from: buffer),
            let mask = scaledMask(converted.image, to: extent) {
             bestMask = mask
             bestStrength = converted.strength
-            bestSource = "person"
         }
         if let buffer = foregroundMaskBuffer(handler: handler),
            let converted = grayscaleImage(from: buffer),
@@ -133,7 +131,6 @@ nonisolated enum BackdropRenderer {
            converted.strength > bestStrength {
             bestMask = mask
             bestStrength = converted.strength
-            bestSource = "foreground"
         }
         // Vision 置信度极低（例如模拟器或逆光 / 遮挡导致分割失败）时：
         // 检测到人脸则退回首屏级椭圆形人像蒙版，避免把整张图都当成背景虚化；无人脸则明确返回空。
@@ -141,15 +138,11 @@ nonisolated enum BackdropRenderer {
             if let fallback = faceFallbackMask(for: working, targetExtent: extent) {
                 bestMask = fallback
                 bestStrength = 255
-                bestSource = "faceFallback"
             } else {
                 bestMask = nil
                 bestStrength = 0
-                bestSource = "none"
             }
         }
-        #if DEBUG
-        #endif
         return bestMask
     }
 
@@ -236,14 +229,12 @@ nonisolated enum BackdropRenderer {
         var bestWidth = 0
         var bestHeight = 0
         var bestStrength = 0
-        var bestKind = "none"
 
         if let raw = rawMaskPixels(from: buffer) {
             bestPixels = raw.pixels
             bestWidth = raw.width
             bestHeight = raw.height
             bestStrength = raw.peak
-            bestKind = "raw"
         }
         if let rendered = renderedMaskPixels(from: buffer) {
             if rendered.strength > bestStrength {
@@ -251,7 +242,6 @@ nonisolated enum BackdropRenderer {
                 bestWidth = rendered.width
                 bestHeight = rendered.height
                 bestStrength = rendered.strength
-                bestKind = "render"
             }
         }
         guard let pixels = bestPixels, bestWidth > 1, bestHeight > 1, bestStrength > 12 else { return nil }

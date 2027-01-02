@@ -494,9 +494,9 @@ struct EditRecipeTests {
         }
         let box = CollageTestImageBox(images)
         let size = await Task.detached {
-            CollageComposer.render(template: .grid4, images: box.images, targetWidth: 300)?.size
+            CollageComposer.render(template: .grid4, images: box.images, targetWidth: 600)?.size
         }.value
-        #expect(size == CGSize(width: 300, height: 300))
+        #expect(size == CGSize(width: 600, height: 600))
     }
 
     @Test func collageStyleClampsAndChangesLayout() {
