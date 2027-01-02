@@ -100,7 +100,7 @@ struct EditRecipeTests {
     }
 
     @Test func toolMetadataIsComplete() {
-        #expect(EditTool.allCases.count == 15)
+        #expect(EditTool.allCases.count == 16)
         let neutralRecipe = EditRecipe()
         for tool in EditTool.allCases {
             #expect(!tool.title.isEmpty)
@@ -110,6 +110,17 @@ struct EditRecipeTests {
             #expect(tool.range.contains(neutral))
             #expect(!tool.displayValue(neutral).isEmpty)
         }
+    }
+
+    @Test func noiseReductionClampsAndApplies() {
+        var recipe = EditRecipe()
+        #expect(recipe.isIdentity)
+        recipe.set(99, for: .noiseReduction)
+        #expect(recipe.noiseReduction == 1.0)
+        #expect(!recipe.isIdentity)
+        let input = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 60, height: 40))
+        let output = recipe.apply(to: input)
+        #expect(output.extent == input.extent)
     }
 
     @Test func clarityClampsToRange() {

@@ -17,6 +17,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
     case clarity
     case glow
     case sharpness
+    case noiseReduction
     case hue
     case vignette
     case grain
@@ -37,6 +38,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .clarity: return "清晰度"
         case .glow: return "柔光"
         case .sharpness: return "锐化"
+        case .noiseReduction: return "降噪"
         case .hue: return "色相"
         case .vignette: return "暗角"
         case .grain: return "颗粒"
@@ -57,6 +59,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .clarity: return "wand.and.rays"
         case .glow: return "sun.max.circle.fill"
         case .sharpness: return "sparkles"
+        case .noiseReduction: return "waveform"
         case .hue: return "paintbrush.pointed.fill"
         case .vignette: return "camera.filters"
         case .grain: return "aqi.medium"
@@ -77,6 +80,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
         case .clarity: return 0.0...1.0
         case .glow: return 0.0...1.0
         case .sharpness: return 0.0...1.0
+        case .noiseReduction: return 0.0...1.0
         case .hue: return -180.0...180.0
         case .vignette: return 0.0...1.0
         case .grain: return 0.0...1.0
@@ -96,7 +100,7 @@ nonisolated enum EditTool: String, CaseIterable, Identifiable, Sendable {
             return "\(Int(value.rounded()))K"
         case .highlights, .shadows:
             return String(format: "%+.0f", value * 100)
-        case .clarity, .glow, .sharpness, .vignette, .grain, .fade:
+        case .clarity, .glow, .sharpness, .noiseReduction, .vignette, .grain, .fade:
             return "\(Int((value * 100).rounded()))"
         case .hue:
             return String(format: "%+.0f°", value)
@@ -234,6 +238,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
     var clarity: Double = 0         // 0...1
     var glow: Double = 0            // 0...1，柔光/高光溢出
     var sharpness: Double = 0       // 0...1
+    var noiseReduction: Double = 0  // 0...1，亮度/色度降噪
     var hue: Double = 0             // 度，-180...180，色相旋转
     var vignette: Double = 0        // 0...1
     var grain: Double = 0           // 0...1
@@ -271,7 +276,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case exposure, contrast, saturation, vibrance, temperature, tint
-        case highlights, shadows, clarity, glow, sharpness, hue, vignette, grain, fade
+        case highlights, shadows, clarity, glow, sharpness, noiseReduction, hue, vignette, grain, fade
         case curve, hsl, local, backdrop
         case cropAspect, rotateQuarterTurns, flipHorizontal, straighten, perspective
         case watermark, portrait, overlays
@@ -292,6 +297,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         clarity = try container.decodeIfPresent(Double.self, forKey: .clarity) ?? 0
         glow = try container.decodeIfPresent(Double.self, forKey: .glow) ?? 0
         sharpness = try container.decodeIfPresent(Double.self, forKey: .sharpness) ?? 0
+        noiseReduction = try container.decodeIfPresent(Double.self, forKey: .noiseReduction) ?? 0
         hue = try container.decodeIfPresent(Double.self, forKey: .hue) ?? 0
         vignette = try container.decodeIfPresent(Double.self, forKey: .vignette) ?? 0
         grain = try container.decodeIfPresent(Double.self, forKey: .grain) ?? 0
@@ -376,6 +382,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
             && clarity == 0
             && glow == 0
             && sharpness == 0
+            && noiseReduction == 0
             && hue == 0
             && vignette == 0
             && grain == 0
@@ -405,6 +412,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .clarity: return clarity
         case .glow: return glow
         case .sharpness: return sharpness
+        case .noiseReduction: return noiseReduction
         case .hue: return hue
         case .vignette: return vignette
         case .grain: return grain
@@ -426,6 +434,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .clarity: clarity = clamped
         case .glow: glow = clamped
         case .sharpness: sharpness = clamped
+        case .noiseReduction: noiseReduction = clamped
         case .hue: hue = clamped
         case .vignette: vignette = clamped
         case .grain: grain = clamped
@@ -446,6 +455,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         case .clarity: return 0
         case .glow: return 0
         case .sharpness: return 0
+        case .noiseReduction: return 0
         case .hue: return 0
         case .vignette: return 0
         case .grain: return 0
@@ -468,6 +478,7 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
         result.clarity = style.clarity * t
         result.glow = style.glow * t
         result.sharpness = style.sharpness * t
+        result.noiseReduction = style.noiseReduction * t
         result.hue = style.hue * t
         result.vignette = style.vignette * t
         result.grain = style.grain * t
@@ -611,6 +622,17 @@ nonisolated struct EditRecipe: Codable, Equatable, Sendable {
                         image = output.cropped(to: extent)
                     }
                 }
+            }
+        }
+
+        // 降噪：CORES 图像降噪，先于锐化执行，避免把噪点一起锐化放大。
+        if noiseReduction > 0 {
+            let filter = CIFilter.noiseReduction()
+            filter.inputImage = image
+            filter.noiseLevel = Float(0.02 + noiseReduction * 0.08)
+            filter.sharpness = Float(0.35 + noiseReduction * 0.25)
+            if let output = filter.outputImage {
+                image = output.cropped(to: input.extent)
             }
         }
 
