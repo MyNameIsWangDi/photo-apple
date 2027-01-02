@@ -13,11 +13,11 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("设置")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 18)
+                    .appFont(size: 32, weight: .bold, relativeTo: .largeTitle)
+                    .foregroundStyle(AppDesign.Palette.textPrimary)
+                    .padding(.horizontal, AppDesign.Spacing.lg)
+                    .padding(.top, AppDesign.Spacing.sm)
+                    .padding(.bottom, AppDesign.Spacing.xl)
 
                 sectionHeader("相机")
                 VStack(spacing: 0) {
@@ -31,18 +31,19 @@ struct SettingsView: View {
                 .background(EditorPalette.panel)
 
                 Text("ProRAW 仅在支持的后置镜头上可用，拍摄结果以 DNG 格式保存。Apple Log 需 iPhone 15 Pro 及以上机型，开启后在视频模式下以 HEVC 10-bit 录制，保留高光与阴影宽容度，可回到图库用内置 LOG 还原（Apple Log / S-Log3 / V-Log / C-Log3 / D-Log / F-Log2）调色。HEIF 在同等画质下体积更小；关闭后照片以 JPEG 保存。")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .lineSpacing(3)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 22)
+                    .appFont(size: 12.5, relativeTo: .footnote)
+                    .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.62))
+                    .lineSpacing(4)
+                    .padding(.horizontal, AppDesign.Spacing.lg)
+                    .padding(.top, AppDesign.Spacing.md)
+                    .padding(.bottom, AppDesign.Spacing.xxl)
 
                 sectionHeader("图库与编辑")
                 VStack(spacing: 0) {
                     specRow("照片格式", "HEIF / ProRAW (DNG)")
                     specRow("视频", "HEVC · 支持 Apple Log 10-bit")
                     specRow("编辑方式", "页面内联工作台 · 16 项调整 + RGB 直方图 + 曲线 + 分色 + 局部 + 背景 + LUT")
+                    specRow("界面规范", "黑底直角平面 · 44pt 触控 · 动态字体 · 无弹窗")
                     specRow("LUT 与 LOG", "12 款电影 LUT · .cube 导入 / 导出 · 6 种 LOG 还原")
                     specRow("视频调色", "LOG 还原 · LUT · 8 项调色 · 裁剪变速 / 静音")
                     specRow("人像与美妆", "多人脸 · 磨皮 · 妆容 · 一键美颜")
@@ -57,12 +58,12 @@ struct SettingsView: View {
                 .background(EditorPalette.panel)
 
                 Text("页面内操作优先使用内联面板与底部提示，减少弹窗打断。LUT 立方体解析、LOG 曲线与视频逐帧调色都在本机完成；照片、视频与编辑数据只保存在本机与系统相册，不会上传到任何服务器。")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .lineSpacing(3)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 22)
+                    .appFont(size: 12.5, relativeTo: .footnote)
+                    .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.62))
+                    .lineSpacing(4)
+                    .padding(.horizontal, AppDesign.Spacing.lg)
+                    .padding(.top, AppDesign.Spacing.md)
+                    .padding(.bottom, AppDesign.Spacing.xxl)
 
                 sectionHeader("关于")
                 VStack(spacing: 0) {
@@ -83,11 +84,11 @@ struct SettingsView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 12, weight: .semibold))
+            .appFont(size: 12.5, weight: .semibold, relativeTo: .footnote)
             .tracking(0.6)
-            .foregroundStyle(.white.opacity(0.48))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
+            .foregroundStyle(AppDesign.Palette.textSecondary)
+            .padding(.horizontal, AppDesign.Spacing.lg)
+            .padding(.bottom, AppDesign.Spacing.sm)
     }
 
     private func toggleRow(_ title: String, isOn: Binding<Bool>, showsSeparator: Bool = true) -> some View {
@@ -99,19 +100,19 @@ struct SettingsView: View {
             } label: {
                 HStack(spacing: 12) {
                     Text(title)
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .appFont(size: 15, weight: .medium, relativeTo: .body)
+                        .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.94))
                     Spacer(minLength: 8)
                     Text(isOn.wrappedValue ? "开" : "关")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(isOn.wrappedValue ? EditorPalette.yellow : Color.white.opacity(0.5))
+                        .appFont(size: 11, weight: .bold, relativeTo: .caption2)
+                        .foregroundStyle(isOn.wrappedValue ? AppDesign.Palette.accent : AppDesign.Palette.textTertiary)
                     flatSwitch(isOn: isOn.wrappedValue)
                 }
-                .padding(.horizontal, 16)
-                .frame(height: 52)
+                .padding(.horizontal, AppDesign.Spacing.lg)
+                .frame(height: AppDesign.Layout.rowHeight)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle(pressedOpacity: 0.78))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityValue(isOn.wrappedValue ? "开启" : "关闭")
@@ -122,7 +123,7 @@ struct SettingsView: View {
                 Rectangle()
                     .fill(EditorPalette.softHairline)
                     .frame(height: 0.5)
-                    .padding(.leading, 16)
+                    .padding(.leading, AppDesign.Spacing.lg)
             }
         }
     }
@@ -137,10 +138,10 @@ struct SettingsView: View {
                 .padding(4)
             if !isOn { Spacer(minLength: 0) }
         }
-        .frame(width: 46, height: 26)
-        .background(isOn ? EditorPalette.yellow : Color.white.opacity(0.12))
+        .frame(width: 48, height: 28)
+        .background(isOn ? AppDesign.Palette.accent : AppDesign.Palette.textPrimary.opacity(0.12))
         .overlay {
-            Rectangle().stroke(isOn ? EditorPalette.yellow : Color.white.opacity(0.3), lineWidth: 1)
+            Rectangle().stroke(isOn ? AppDesign.Palette.accent : AppDesign.Palette.hairlineStrong, lineWidth: 1)
         }
     }
 
@@ -148,23 +149,23 @@ struct SettingsView: View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.92))
+                    .appFont(size: 15, weight: .medium, relativeTo: .body)
+                    .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.94))
                 Text(value)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.48))
+                    .appFont(size: 12.5, relativeTo: .footnote)
+                    .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.62))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
+            .padding(.horizontal, AppDesign.Spacing.lg)
+            .padding(.vertical, AppDesign.Spacing.md)
 
             if showsSeparator {
                 Rectangle()
                     .fill(EditorPalette.softHairline)
                     .frame(height: 0.5)
-                    .padding(.leading, 16)
+                    .padding(.leading, AppDesign.Spacing.lg)
             }
         }
     }

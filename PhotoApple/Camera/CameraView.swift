@@ -30,11 +30,11 @@ struct CameraView: View {
     @AppStorage(SettingsKey.showLevel) private var showLevel = false
     @AppStorage(SettingsKey.preferHEIF) private var preferHEIF = true
 
-    private let accent = Color(red: 1.0, green: 0.58, blue: 0.0)
+    private let accent = AppDesign.Palette.cameraAccent
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppDesign.Palette.background.ignoresSafeArea()
 
             overlays
 
@@ -247,15 +247,15 @@ struct CameraView: View {
             } label: {
                 Text("M")
                     .font(.system(size: 14, weight: .heavy))
-                    .foregroundStyle(model.mode == .pro ? Color.black : Color.white.opacity(0.9))
-                    .frame(width: 36, height: 36)
+                    .foregroundStyle(model.mode == .pro ? Color.black : Color.white.opacity(0.92))
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                     .background(model.mode == .pro ? accent : Color.black.opacity(0.55))
                     .overlay {
                         Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
                     }
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .accessibilityLabel("专业模式")
 
             Button {
@@ -264,15 +264,15 @@ struct CameraView: View {
             } label: {
                 Image(systemName: "circle.grid.3x3.fill")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(showGrid ? Color.black : Color.white.opacity(0.9))
-                    .frame(width: 36, height: 36)
+                    .foregroundStyle(showGrid ? Color.black : Color.white.opacity(0.92))
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                     .background(showGrid ? accent : Color.black.opacity(0.55))
                     .overlay {
                         Rectangle().stroke(EditorPalette.hairline, lineWidth: 0.5)
                     }
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .accessibilityLabel("构图网格")
         }
     }
@@ -471,7 +471,7 @@ struct CameraView: View {
                     } label: {
                         formatQuickText
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FlatPressButtonStyle())
                     .accessibilityLabel("RAW 格式")
                 } else {
                     formatQuickText
@@ -492,10 +492,10 @@ struct CameraView: View {
                 Image(systemName: model.flashMode.symbol)
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(model.flashMode == .off ? Color.white.opacity(0.9) : accent)
-                    .frame(width: 40, height: 28)
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .frame(maxWidth: .infinity)
             .accessibilityLabel("闪光灯")
 
@@ -506,10 +506,10 @@ struct CameraView: View {
                 Image(systemName: "timer")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(model.timer == .off ? Color.white.opacity(0.9) : accent)
-                    .frame(width: 40, height: 28)
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .frame(maxWidth: .infinity)
             .disabled(model.mode == .video || model.countdown > 0)
             .opacity(model.mode == .video ? 0.35 : 1)
@@ -524,14 +524,14 @@ struct CameraView: View {
                 Image(systemName: "camera.aperture")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(model.mode == .pro ? accent : Color.white.opacity(0.9))
-                    .frame(width: 40, height: 28)
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .frame(maxWidth: .infinity)
             .accessibilityLabel("专业模式")
         }
-        .frame(height: 30)
+        .frame(height: AppDesign.Layout.minTap)
     }
 
     private var formatQuickText: some View {
@@ -946,30 +946,30 @@ struct CameraView: View {
                     Haptics.selection()
                 } label: {
                     Text(mode.title)
-                        .font(.system(size: 13, weight: isSelected ? .bold : .medium))
-                        .foregroundStyle(isSelected ? Color(red: 1.0, green: 0.84, blue: 0.04) : Color.white.opacity(0.52))
+                        .appFont(size: 14, weight: isSelected ? .bold : .medium, relativeTo: .subheadline)
+                        .foregroundStyle(isSelected ? AppDesign.Palette.accent : AppDesign.Palette.textTertiary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 36)
+                        .frame(height: AppDesign.Layout.panelTabHeight)
                         .overlay(alignment: .bottom) {
                             if isSelected {
                                 Rectangle()
-                                    .fill(Color(red: 1.0, green: 0.84, blue: 0.04))
-                                    .frame(width: 24, height: 2)
+                                    .fill(AppDesign.Palette.accent)
+                                    .frame(width: 24, height: AppDesign.Layout.indicatorHeight)
                             }
                         }
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .disabled(model.isRecording || model.countdown > 0)
                 .accessibilityLabel(mode.title)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("camera-mode-\(mode.rawValue)")
             }
         }
-        .frame(height: 36)
+        .frame(height: AppDesign.Layout.panelTabHeight)
         .background(EditorPalette.dock)
         .overlay(alignment: .top) {
-            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+            Rectangle().fill(EditorPalette.hairline).frame(height: AppDesign.Layout.hairlineWidth)
         }
         .padding(.bottom, 2)
     }
@@ -1243,7 +1243,7 @@ struct ZoomWheelView: View {
     @State private var dragStartZoom: CGFloat?
     @State private var lastDetent: Int?
 
-    private let accent = Color(red: 1.0, green: 0.58, blue: 0.0)
+    private let accent = AppDesign.Palette.cameraAccent
     private let wheelSize = CGSize(width: 256, height: 58)
     /// 每 1/16 个倍频程一根刻度线。
     private let tickStep = 0.0625
@@ -1320,7 +1320,7 @@ struct ZoomWheelView: View {
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.white.opacity(0.82))
-                            .frame(width: 48, height: 38)
+                            .frame(width: 48, height: AppDesign.Layout.minTap)
                             .opacity(Double(fade))
                             .position(x: x, y: proxy.size.height / 2)
                             .contentShape(Rectangle())

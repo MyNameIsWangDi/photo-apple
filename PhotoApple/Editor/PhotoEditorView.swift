@@ -181,16 +181,16 @@ struct PhotoEditorView: View {
                     Task { await model.saveStillCopy() }
                 } label: {
                     Text("存照片")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.88))
-                        .padding(.horizontal, 7)
-                        .frame(height: 28)
+                        .appFont(size: 12, weight: .bold, relativeTo: .caption)
+                        .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.92))
+                        .padding(.horizontal, 9)
+                        .frame(height: AppDesign.Layout.minTap)
                         .overlay {
-                            Rectangle().stroke(Color.white.opacity(0.3), lineWidth: 1)
+                            Rectangle().stroke(AppDesign.Palette.hairlineStrong, lineWidth: 1)
                         }
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .disabled(model.isSaving || model.isLoading)
                 .accessibilityLabel("另存为静态照片")
                 .accessibilityIdentifier("editor-save-still")
@@ -206,16 +206,16 @@ struct PhotoEditorView: View {
                     Text(model.isLivePhoto ? "保存实况" : "保存副本")
                 }
             }
-            .font(.system(size: 14.5, weight: .bold))
+            .appFont(size: 15, weight: .bold, relativeTo: .subheadline)
             .foregroundStyle(EditorPalette.yellow)
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .padding(.horizontal, 8)
-            .frame(height: 38)
+            .frame(height: AppDesign.Layout.minTap)
             .contentShape(.rect)
             .disabled(model.isSaving || model.isLoading)
         }
         .padding(.horizontal, 10)
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 
     private func topIconButton(
@@ -228,11 +228,11 @@ struct PhotoEditorView: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(disabled ? Color.white.opacity(0.28) : Color.white)
-                .frame(width: 38, height: 38)
+                .foregroundStyle(disabled ? AppDesign.Palette.textDisabled : AppDesign.Palette.textPrimary)
+                .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
         .disabled(disabled)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier ?? "")
@@ -478,33 +478,34 @@ struct PhotoEditorView: View {
                             .font(.system(size: 20, weight: .semibold))
                             .frame(height: 22)
                         Text(mode.title)
-                            .font(.system(size: 9.5, weight: isSelected ? .bold : .semibold))
+                            .appFont(size: 10.5, weight: isSelected ? .bold : .semibold, relativeTo: .caption2)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .minimumScaleFactor(0.72)
                     }
-                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.58))
+                    .foregroundStyle(isSelected ? AppDesign.Palette.accent : AppDesign.Palette.textTertiary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 56)
+                    .frame(height: AppDesign.Layout.editorModeBarHeight)
                     .overlay(alignment: .top) {
                         if isSelected {
                             Rectangle()
-                                .fill(EditorPalette.yellow)
-                                .frame(width: 30, height: 2.5)
+                                .fill(AppDesign.Palette.accent)
+                                .frame(width: 28, height: AppDesign.Layout.indicatorHeight)
                         }
                     }
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel(mode.accessibilityLabel)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("editor-mode-\(mode.rawValue)")
             }
         }
         .padding(.horizontal, 2)
-        .background(EditorPalette.dock)
+        .background(AppDesign.Palette.dock)
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(EditorPalette.hairline)
-                .frame(height: 0.5)
+                .fill(AppDesign.Palette.hairline)
+                .frame(height: AppDesign.Layout.hairlineWidth)
         }
     }
 
@@ -763,39 +764,41 @@ struct EditorNoticeBanner: View {
 
 /// 编辑器平面布局配色：黑底、直角深色面板与系统黄强调色。
 enum EditorPalette {
-    static let yellow = Color(red: 1.0, green: 214.0 / 255.0, blue: 10.0 / 255.0)
-    static let panel = Color(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0)
-    static let dock = Color(red: 8.0 / 255.0, green: 8.0 / 255.0, blue: 10.0 / 255.0)
-    static let hairline = Color.white.opacity(0.10)
-    static let softHairline = Color.white.opacity(0.065)
+    static let yellow = AppDesign.Palette.accent
+    static let panel = AppDesign.Palette.surface
+    static let dock = AppDesign.Palette.dock
+    static let hairline = AppDesign.Palette.hairline
+    static let softHairline = AppDesign.Palette.softHairline
 }
 
 /// 平面文字标签：直角下划线选中态，用于面板内的二级/三级文字菜单。
 struct FlatTabButton: View {
     let title: String
     let isSelected: Bool
-    var fontSize: CGFloat = 12.5
-    var height: CGFloat = 36
+    var fontSize: CGFloat = 13
+    var height: CGFloat = AppDesign.Layout.panelTabHeight
     var underlineWidth: CGFloat? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: fontSize, weight: isSelected ? .bold : .medium))
-                .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.56))
+                .appFont(size: fontSize, weight: isSelected ? .bold : .medium, relativeTo: .subheadline)
+                .foregroundStyle(isSelected ? AppDesign.Palette.accent : AppDesign.Palette.textTertiary)
                 .lineLimit(1)
-                .frame(height: height)
+                .minimumScaleFactor(0.85)
+                .padding(.horizontal, 2)
+                .frame(minHeight: height)
                 .overlay(alignment: .bottom) {
                     if isSelected {
                         Rectangle()
-                            .fill(EditorPalette.yellow)
+                            .fill(AppDesign.Palette.accent)
                             .frame(width: underlineWidth, height: 2)
                     }
                 }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -804,8 +807,8 @@ struct FlatTabButton: View {
 struct FlatIconButton: View {
     let systemName: String
     var tint: Color = .white
-    var size: CGFloat = 26
-    var fontSize: CGFloat = 13
+    var size: CGFloat = AppDesign.Layout.minTap
+    var fontSize: CGFloat = 16
     let action: () -> Void
 
     var body: some View {
@@ -816,7 +819,7 @@ struct FlatIconButton: View {
                 .frame(width: size, height: size)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
     }
 }
 

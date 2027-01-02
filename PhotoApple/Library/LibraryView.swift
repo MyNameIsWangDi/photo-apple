@@ -424,11 +424,11 @@ struct LibraryView: View {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("图库")
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(.white)
+                        .appFont(size: 32, weight: .bold, relativeTo: .largeTitle)
+                        .foregroundStyle(AppDesign.Palette.textPrimary)
                     Text(headerSubtitle)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.58))
+                        .appFont(size: 14, weight: .medium, relativeTo: .subheadline)
+                        .foregroundStyle(AppDesign.Palette.textTertiary)
                         .contentTransition(showsDateSubtitle ? .opacity : .numericText())
                         .animation(.easeInOut(duration: 0.18), value: headerSubtitle)
                 }
@@ -456,9 +456,9 @@ struct LibraryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 2)
-            .padding(.bottom, showsFilterPanel && !model.isSelecting ? 6 : 10)
+            .padding(.horizontal, AppDesign.Spacing.lg)
+            .padding(.top, AppDesign.Spacing.xs)
+            .padding(.bottom, showsFilterPanel && !model.isSelecting ? AppDesign.Spacing.sm : AppDesign.Spacing.md)
 
             if showsFilterPanel && !model.isSelecting {
                 inlineFilterPanel
@@ -481,23 +481,23 @@ struct LibraryView: View {
                 showsFilterPanel.toggle()
             }
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: showsFilterPanel ? "xmark" : "line.3.horizontal.decrease")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                 Text(showsFilterPanel ? "收起" : "筛选")
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .appFont(size: 14, weight: .semibold, relativeTo: .subheadline)
             }
-            .foregroundStyle(showsFilterPanel ? EditorPalette.yellow : Color.white.opacity(0.84))
-            .padding(.horizontal, 9)
-            .frame(height: 36)
+            .foregroundStyle(showsFilterPanel ? AppDesign.Palette.accent : AppDesign.Palette.textPrimary.opacity(0.9))
+            .padding(.horizontal, 10)
+            .frame(height: AppDesign.Layout.minTap)
             .overlay(alignment: .bottom) {
                 if showsFilterPanel {
-                    Rectangle().fill(EditorPalette.yellow).frame(width: 20, height: 2)
+                    Rectangle().fill(AppDesign.Palette.accent).frame(width: 22, height: 2)
                 }
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
         .accessibilityLabel("浏览与筛选")
         .accessibilityAddTraits(showsFilterPanel ? .isSelected : [])
     }
@@ -507,9 +507,9 @@ struct LibraryView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("浏览")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .frame(width: 34, alignment: .leading)
+                    .appFont(size: 12, weight: .semibold, relativeTo: .caption)
+                    .foregroundStyle(AppDesign.Palette.textSecondary)
+                    .frame(width: 36, alignment: .leading)
                 ForEach(LibraryScope.allCases) { item in
                     filterTabLabel(item.title, isSelected: scope == item) {
                         scopeBinding.wrappedValue = item
@@ -522,15 +522,15 @@ struct LibraryView: View {
                     Task { await model.refresh() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .frame(width: 32, height: 34)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppDesign.Palette.textSecondary)
+                        .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel("刷新图库")
             }
-            .frame(height: 38)
+            .frame(height: AppDesign.Layout.panelTabHeight)
 
             Rectangle()
                 .fill(EditorPalette.softHairline)
@@ -538,9 +538,9 @@ struct LibraryView: View {
 
             HStack(spacing: 0) {
                 Text("筛选")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .frame(width: 34, alignment: .leading)
+                    .appFont(size: 12, weight: .semibold, relativeTo: .caption)
+                    .foregroundStyle(AppDesign.Palette.textSecondary)
+                    .frame(width: 36, alignment: .leading)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 0) {
                         ForEach(LibraryFilter.allCases) { filter in
@@ -553,9 +553,9 @@ struct LibraryView: View {
                     }
                 }
             }
-            .frame(height: 38)
+            .frame(height: AppDesign.Layout.panelTabHeight)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, AppDesign.Spacing.lg)
         .background(EditorPalette.panel)
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -571,37 +571,37 @@ struct LibraryView: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 12.5, weight: isSelected ? .bold : .medium))
-                .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.58))
-                .padding(.horizontal, 9)
-                .frame(height: 34)
+                .appFont(size: 13, weight: isSelected ? .bold : .medium, relativeTo: .subheadline)
+                .foregroundStyle(isSelected ? AppDesign.Palette.accent : AppDesign.Palette.textTertiary)
+                .padding(.horizontal, 10)
+                .frame(height: AppDesign.Layout.panelTabHeight)
                 .overlay(alignment: .bottom) {
                     if isSelected {
                         Rectangle()
-                            .fill(EditorPalette.yellow)
-                            .frame(width: 16, height: 2)
+                            .fill(AppDesign.Palette.accent)
+                            .frame(width: 18, height: 2)
                     }
                 }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
     }
 
     private func headerPill(_ title: String, isActive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(isActive ? EditorPalette.yellow : Color.white.opacity(0.84))
-                .padding(.horizontal, 9)
-                .frame(height: 36)
+                .appFont(size: 14, weight: .semibold, relativeTo: .subheadline)
+                .foregroundStyle(isActive ? AppDesign.Palette.accent : AppDesign.Palette.textPrimary.opacity(0.9))
+                .padding(.horizontal, 10)
+                .frame(height: AppDesign.Layout.minTap)
                 .overlay(alignment: .bottom) {
                     if isActive {
-                        Rectangle().fill(EditorPalette.yellow).frame(width: 20, height: 2)
+                        Rectangle().fill(AppDesign.Palette.accent).frame(width: 22, height: 2)
                     }
                 }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
     }
 
     private var gridColumns: [GridItem] {
@@ -753,8 +753,8 @@ struct LibraryView: View {
             Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
             HStack(spacing: 2) {
                 Text(model.selectionCount == 0 ? "点按选择项目" : "已选 \(model.selectionCount) 项")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.78))
+                    .appFont(size: 13, weight: .semibold, relativeTo: .footnote)
+                    .foregroundStyle(AppDesign.Palette.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .padding(.leading, 16)
@@ -768,27 +768,27 @@ struct LibraryView: View {
                     collageRequest = CollageRequest(assets: images)
                 } label: {
                     Label("拼图", systemImage: "square.grid.2x2")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .appFont(size: 13, weight: .semibold, relativeTo: .footnote)
                         .labelStyle(.titleAndIcon)
-                        .padding(.horizontal, 6)
-                        .frame(height: 42)
+                        .padding(.horizontal, 8)
+                        .frame(height: AppDesign.Layout.minTap)
                         .contentShape(.rect)
                 }
-                .foregroundStyle(canCollage ? EditorPalette.yellow : Color.white.opacity(0.24))
+                .foregroundStyle(canCollage ? AppDesign.Palette.accent : AppDesign.Palette.textDisabled)
                 .disabled(!canCollage)
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
 
                 Button {
                     Task { await model.setFavorite(true, for: model.selectedAssets()) }
                 } label: {
                     Image(systemName: "heart")
                         .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 38, height: 42)
+                        .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                         .contentShape(.rect)
                 }
                 .foregroundStyle(model.selectionCount == 0 ? Color.white.opacity(0.24) : Color.white.opacity(0.85))
                 .disabled(model.selectionCount == 0)
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel("收藏")
 
                 Button {
@@ -796,12 +796,12 @@ struct LibraryView: View {
                 } label: {
                     Image(systemName: "heart.slash")
                         .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 38, height: 42)
+                        .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                         .contentShape(.rect)
                 }
                 .foregroundStyle(model.selectionCount == 0 ? Color.white.opacity(0.24) : Color.white.opacity(0.85))
                 .disabled(model.selectionCount == 0)
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel("取消收藏")
 
                 Button(role: .destructive) {
@@ -809,12 +809,12 @@ struct LibraryView: View {
                 } label: {
                     Image(systemName: "trash")
                         .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 38, height: 42)
+                        .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                         .contentShape(.rect)
                 }
                 .foregroundStyle(model.selectionCount == 0 ? Color.white.opacity(0.24) : Color.red.opacity(0.92))
                 .disabled(model.selectionCount == 0)
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel("删除")
                 .padding(.trailing, 8)
             }

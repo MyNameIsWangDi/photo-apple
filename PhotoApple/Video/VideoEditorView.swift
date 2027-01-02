@@ -108,10 +108,10 @@ struct VideoEditorView: View {
                 }
             } label: {
                 Text(model.showsOriginal ? "原片" : "对比")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(model.showsOriginal ? EditorPalette.yellow : Color.white.opacity(0.86))
+                    .appFont(size: 13, weight: .semibold, relativeTo: .footnote)
+                    .foregroundStyle(model.showsOriginal ? AppDesign.Palette.accent : AppDesign.Palette.textPrimary.opacity(0.9))
                     .padding(.horizontal, 10)
-                    .frame(height: 36)
+                    .frame(height: AppDesign.Layout.minTap)
                     .overlay(alignment: .bottom) {
                         if model.showsOriginal {
                             Rectangle().fill(EditorPalette.yellow).frame(width: 18, height: 2)
@@ -138,24 +138,24 @@ struct VideoEditorView: View {
                             .font(.system(size: 12, weight: .bold))
                     }
                     Text(model.isExporting ? "导出 \(Int(((model.exportProgress ?? 0) * 100).rounded()))%" : "导出")
-                        .font(.system(size: 13, weight: .bold))
+                        .appFont(size: 13.5, weight: .bold, relativeTo: .footnote)
                 }
                 .foregroundStyle(.black)
                 .padding(.horizontal, 14)
-                .frame(height: 36)
-                .background(EditorPalette.yellow)
+                .frame(height: AppDesign.Layout.minTap)
+                .background(AppDesign.Palette.accent)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle(pressedOpacity: 0.78))
             .disabled(model.isLoading || model.isExporting || model.errorMessage != nil && model.player == nil)
             .padding(.horizontal, 10)
             .accessibilityLabel(model.isExporting ? "正在导出视频" : "导出视频到相册")
             .accessibilityIdentifier("video-export")
         }
-        .frame(height: 48)
+        .frame(height: AppDesign.Layout.topBarHeight)
         .background(EditorPalette.dock)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+            Rectangle().fill(EditorPalette.hairline).frame(height: AppDesign.Layout.hairlineWidth)
         }
     }
 
@@ -291,13 +291,13 @@ struct VideoEditorView: View {
                 model.togglePlayback()
             } label: {
                 Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.black)
-                    .frame(width: 32, height: 32)
-                    .background(EditorPalette.yellow)
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
+                    .background(AppDesign.Palette.accent)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle(pressedOpacity: 0.78))
             .accessibilityLabel(model.isPlaying ? "暂停视频" : "播放视频")
             .accessibilityIdentifier("video-play")
 
@@ -323,7 +323,7 @@ struct VideoEditorView: View {
             timelineScrubber
         }
         .padding(.horizontal, 12)
-        .frame(height: 46)
+        .frame(height: 52)
         .background(EditorPalette.dock)
         .overlay(alignment: .top) {
             Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
@@ -456,29 +456,30 @@ struct VideoEditorView: View {
                             .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
                             .frame(height: 20)
                         Text(tab.title)
-                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                            .appFont(size: 11, weight: isSelected ? .semibold : .medium, relativeTo: .caption2)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
-                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.55))
+                    .foregroundStyle(isSelected ? AppDesign.Palette.accent : AppDesign.Palette.textTertiary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(height: 52)
                     .overlay(alignment: .top) {
                         Rectangle()
-                            .fill(isSelected ? EditorPalette.yellow : Color.clear)
-                            .frame(width: 28, height: 2)
+                            .fill(isSelected ? AppDesign.Palette.accent : Color.clear)
+                            .frame(width: 28, height: AppDesign.Layout.indicatorHeight)
                     }
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel(tab.title)
                 .accessibilityIdentifier("video-tab-\(tab.rawValue)")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .frame(height: 50)
+        .frame(height: 52)
         .background(EditorPalette.dock)
         .overlay(alignment: .top) {
-            Rectangle().fill(EditorPalette.hairline).frame(height: 0.5)
+            Rectangle().fill(EditorPalette.hairline).frame(height: AppDesign.Layout.hairlineWidth)
         }
     }
 

@@ -49,8 +49,8 @@ struct CurvePanel: View {
                 FlatTabButton(
                     title: item.title,
                     isSelected: channel == item,
-                    fontSize: 12,
-                    height: 34,
+                    fontSize: 13,
+                    height: AppDesign.Layout.panelTabHeight,
                     underlineWidth: 20
                 ) {
                     model.selectCurveChannel(item)
@@ -123,8 +123,8 @@ struct CurvePanel: View {
                     FlatTabButton(
                         title: preset.title,
                         isSelected: isActive,
-                        fontSize: 12,
-                        height: 36,
+                        fontSize: 13,
+                        height: AppDesign.Layout.panelTabHeight,
                         underlineWidth: 20
                     ) {
                         model.applyCurvePreset(preset)

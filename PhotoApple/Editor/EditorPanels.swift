@@ -11,7 +11,7 @@ struct AdjustPanel: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 22) {
+                    HStack(spacing: 24) {
                         ForEach(EditTool.allCases) { tool in
                             FlatTabButton(title: tool.title, isSelected: model.selectedTool == tool) {
                                 withAnimation(.snappy(duration: 0.2)) {
@@ -22,8 +22,8 @@ struct AdjustPanel: View {
                             .id(tool.id)
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .frame(height: 38)
+                    .padding(.horizontal, AppDesign.Spacing.xl)
+                    .frame(height: AppDesign.Layout.panelTabHeight)
                 }
                 .onAppear {
                     proxy.scrollTo(model.selectedTool.id, anchor: .center)
@@ -46,7 +46,7 @@ struct AdjustPanel: View {
                         green: model.greenHistogram,
                         blue: model.blueHistogram
                     )
-                    .frame(height: 32)
+                    .frame(height: 34)
                 }
 
                 sliderRow
@@ -60,8 +60,8 @@ struct AdjustPanel: View {
     private var sliderRow: some View {
         HStack(spacing: 10) {
             Text(model.selectedTool.title)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.58))
+                .appFont(size: 12, weight: .semibold, relativeTo: .caption)
+                .foregroundStyle(AppDesign.Palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
                 .frame(width: 60, alignment: .leading)
@@ -85,8 +85,8 @@ struct AdjustPanel: View {
             .accessibilityLabel(model.selectedTool.title)
 
             Text(model.selectedTool.displayValue(model.recipe.value(for: model.selectedTool)))
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(EditorPalette.yellow)
+                .appFont(size: 12, weight: .semibold, relativeTo: .caption, design: .monospaced)
+                .foregroundStyle(AppDesign.Palette.accent)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -96,12 +96,12 @@ struct AdjustPanel: View {
                 model.resetSelectedTool()
             } label: {
                 Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.72))
-                    .frame(width: 26, height: 26)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AppDesign.Palette.textSecondary)
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .opacity(abs(model.recipe.value(for: model.selectedTool) - model.recipe.neutralValue(for: model.selectedTool)) > 0.0001 ? 1 : 0.3)
             .disabled(abs(model.recipe.value(for: model.selectedTool) - model.recipe.neutralValue(for: model.selectedTool)) <= 0.0001)
             .accessibilityLabel("重置\(model.selectedTool.title)")
@@ -131,7 +131,7 @@ struct AdjustPanel: View {
             }
             .accessibilityLabel("重置全部")
         }
-        .padding(.top, 8)
+        .padding(.top, 4)
         .overlay(alignment: .top) {
             Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
         }
@@ -148,17 +148,17 @@ struct AdjustPanel: View {
             HStack(spacing: 4) {
                 if let symbol {
                     Image(systemName: symbol)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                 }
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold, relativeTo: .caption)
                     .lineLimit(1)
             }
             .foregroundStyle(disabled ? tint.opacity(0.55) : tint)
-            .frame(height: 32)
+            .frame(height: AppDesign.Layout.minTap)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
         .disabled(disabled)
         .accessibilityLabel(title)
     }
@@ -498,7 +498,7 @@ struct PortraitPanel: View {
                 HStack(spacing: 22) {
                     ForEach(tools) { tool in
                         let isSelected = model.selectedPortraitTool == tool
-                        FlatTabButton(title: tool.title, isSelected: isSelected, fontSize: 12, height: 34) {
+                        FlatTabButton(title: tool.title, isSelected: isSelected, fontSize: 13, height: AppDesign.Layout.panelTabHeight) {
                             withAnimation(.snappy(duration: 0.2)) {
                                 model.selectedPortraitTool = tool
                             }
@@ -506,7 +506,7 @@ struct PortraitPanel: View {
                         .accessibilityLabel(tool.title)
                     }
                 }
-                .frame(height: 34)
+                .frame(height: AppDesign.Layout.panelTabHeight)
             }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
@@ -730,7 +730,7 @@ struct CropPanel: View {
                             }
                         }
                     }
-                    .frame(height: 34)
+                    .frame(height: AppDesign.Layout.minTap)
                 }
             }
             .padding(.horizontal, 20)
@@ -1151,7 +1151,7 @@ struct TextPanel: View {
                 HStack(spacing: 20) {
                     ForEach(OverlayFontStyle.allCases) { style in
                         let isSelected = overlay.fontStyle == style
-                        FlatTabButton(title: style.title, isSelected: isSelected, fontSize: 11.5, height: 30) {
+                        FlatTabButton(title: style.title, isSelected: isSelected, fontSize: 12.5, height: AppDesign.Layout.panelTabHeight) {
                             model.mutateOverlay(id: overlay.id, commit: true) { $0.fontStyle = style }
                         }
                         .accessibilityLabel(style.title)
@@ -1170,14 +1170,14 @@ struct TextPanel: View {
                             Text("底色")
                                 .font(.system(size: 11.5, weight: .semibold))
                         }
-                        .foregroundStyle(overlay.hasBackground ? EditorPalette.yellow : Color.white.opacity(0.66))
-                        .frame(height: 30)
+                        .foregroundStyle(overlay.hasBackground ? EditorPalette.yellow : Color.white.opacity(0.72))
+                        .frame(height: AppDesign.Layout.panelTabHeight)
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FlatPressButtonStyle())
                     .accessibilityLabel("文字底色")
                 }
-                .frame(height: 30)
+                .frame(height: AppDesign.Layout.panelTabHeight)
             }
             .overlay(alignment: .bottom) {
                 Rectangle().fill(EditorPalette.softHairline).frame(height: 0.5)
@@ -1938,18 +1938,18 @@ struct PanelActionChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .appFont(size: 12, weight: .semibold, relativeTo: .caption)
                     .lineLimit(1)
             }
             .foregroundStyle(disabled ? tint.opacity(0.35) : tint)
-            .frame(height: 32)
+            .frame(height: AppDesign.Layout.minTap)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
         .disabled(disabled)
         .opacity(disabled ? 0.55 : 1)
         .accessibilityLabel(title)

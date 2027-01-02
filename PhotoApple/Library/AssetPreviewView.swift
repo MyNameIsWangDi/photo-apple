@@ -141,8 +141,8 @@ struct AssetPreviewView: View {
             Spacer(minLength: 2)
 
             Text(headerSubtitle)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.66))
+                .appFont(size: 12.5, weight: .medium, relativeTo: .footnote)
+                .foregroundStyle(AppDesign.Palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
                 .layoutPriority(1)
@@ -154,11 +154,11 @@ struct AssetPreviewView: View {
             } label: {
                 Image(systemName: isFavorite ? "heart.fill" : "heart")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(isFavorite ? EditorPalette.yellow : Color.white.opacity(0.9))
-                    .frame(width: 40, height: 44)
+                    .foregroundStyle(isFavorite ? AppDesign.Palette.accent : AppDesign.Palette.textPrimary.opacity(0.92))
+                    .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
 
             Button {
@@ -175,10 +175,10 @@ struct AssetPreviewView: View {
                             .foregroundStyle(.white.opacity(0.9))
                     }
                 }
-                .frame(width: 40, height: 44)
+                .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(FlatPressButtonStyle())
             .disabled(isPreparingShare || isDeleting)
             .accessibilityLabel(isPreparingShare ? "正在准备分享" : "分享")
             .accessibilityIdentifier("preview-share")
@@ -201,9 +201,9 @@ struct AssetPreviewView: View {
             }
             .accessibilityIdentifier("preview-delete")
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 8)
-        .frame(height: 48)
+        .padding(.leading, 6)
+        .padding(.trailing, 6)
+        .frame(height: AppDesign.Layout.topBarHeight)
         .background {
             Color.black.opacity(0.92).ignoresSafeArea(edges: .top)
         }
@@ -220,13 +220,13 @@ struct AssetPreviewView: View {
                     openInfo()
                 } label: {
                     Label("信息", systemImage: "info.circle")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.86))
+                        .appFont(size: 13, weight: .semibold, relativeTo: .footnote)
+                        .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.9))
                         .padding(.horizontal, 10)
-                        .frame(height: 44)
+                        .frame(height: AppDesign.Layout.minTap)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel("查看信息")
                 .accessibilityIdentifier("preview-video-info")
 
@@ -236,14 +236,14 @@ struct AssetPreviewView: View {
                     showVideoEditor = true
                 } label: {
                     Label("编辑视频", systemImage: "waveform.path.ecg.rectangle")
-                        .font(.system(size: 14, weight: .bold))
+                        .appFont(size: 15, weight: .bold, relativeTo: .subheadline)
                         .foregroundStyle(.black)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(EditorPalette.yellow)
+                        .frame(height: AppDesign.Layout.primaryButtonHeight)
+                        .background(AppDesign.Palette.accent)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle(pressedOpacity: 0.78))
                 .accessibilityLabel("编辑视频")
                 .accessibilityIdentifier("preview-edit-video")
 
@@ -268,16 +268,16 @@ struct AssetPreviewView: View {
                         livePlayToken += 1
                     } label: {
                         Label("播放实况", systemImage: "livephoto")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.92))
+                            .appFont(size: 13.5, weight: .semibold, relativeTo: .footnote)
+                            .foregroundStyle(AppDesign.Palette.textPrimary)
                             .padding(.horizontal, 14)
-                            .frame(height: 44)
+                            .frame(height: AppDesign.Layout.minTap)
                             .overlay {
-                                Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 0.7)
+                                Rectangle().stroke(AppDesign.Palette.hairlineStrong, lineWidth: 0.7)
                             }
                             .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FlatPressButtonStyle())
                     .accessibilityLabel("播放实况照片")
                 }
 
@@ -287,14 +287,14 @@ struct AssetPreviewView: View {
                     showEditor = true
                 } label: {
                     Label("编辑", systemImage: "slider.horizontal.3")
-                        .font(.system(size: 14, weight: .bold))
+                        .appFont(size: 15, weight: .bold, relativeTo: .subheadline)
                         .foregroundStyle(.black)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(EditorPalette.yellow)
+                        .frame(height: AppDesign.Layout.primaryButtonHeight)
+                        .background(AppDesign.Palette.accent)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle(pressedOpacity: 0.78))
                 .accessibilityLabel(isLivePhoto ? "编辑实况照片" : "编辑照片")
             }
             .padding(.horizontal, 16)
@@ -316,11 +316,11 @@ struct AssetPreviewView: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 40, height: 44)
+                .foregroundStyle(AppDesign.Palette.textPrimary.opacity(0.92))
+                .frame(width: AppDesign.Layout.minTap, height: AppDesign.Layout.minTap)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlatPressButtonStyle())
         .accessibilityLabel(accessibilityLabel)
     }
 

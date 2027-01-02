@@ -36,7 +36,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppDesign.Palette.background.ignoresSafeArea()
 
             CameraView(isActive: selection == .camera, onOpenLibrary: { selection = .library })
                 .opacity(selection == .camera ? 1 : 0)
@@ -59,7 +59,7 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             AppDockBar(selection: $selection)
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(AppDesign.Palette.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
 }
@@ -97,31 +97,32 @@ struct AppDockBar: View {
                             .font(.system(size: 20, weight: isSelected ? .semibold : .regular))
                             .frame(height: 24)
                         Text(item.title)
-                            .font(.system(size: 10.5, weight: isSelected ? .semibold : .medium))
+                            .appFont(size: 11, weight: isSelected ? .semibold : .medium, relativeTo: .caption2)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
-                    .foregroundStyle(isSelected ? EditorPalette.yellow : Color.white.opacity(0.58))
+                    .foregroundStyle(isSelected ? AppDesign.Palette.accent : AppDesign.Palette.textTertiary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 54)
+                    .frame(height: AppDesign.Layout.dockHeight)
                     .overlay(alignment: .top) {
                         Rectangle()
-                            .fill(isSelected ? EditorPalette.yellow : Color.clear)
-                            .frame(width: 30, height: 2)
+                            .fill(isSelected ? AppDesign.Palette.accent : Color.clear)
+                            .frame(width: 28, height: AppDesign.Layout.indicatorHeight)
                     }
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(FlatPressButtonStyle())
                 .accessibilityLabel(item.title)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("dock-\(item.title)")
             }
         }
-        .frame(height: 54)
-        .background(EditorPalette.dock.ignoresSafeArea(edges: .bottom))
+        .frame(height: AppDesign.Layout.dockHeight)
+        .background(AppDesign.Palette.dock.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(EditorPalette.hairline)
-                .frame(height: 0.5)
+                .fill(AppDesign.Palette.hairline)
+                .frame(height: AppDesign.Layout.hairlineWidth)
         }
     }
 }
