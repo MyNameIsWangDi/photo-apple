@@ -40,8 +40,13 @@ struct AdjustPanel: View {
 
             VStack(spacing: 8) {
                 if !model.histogram.isEmpty {
-                    HistogramView(histogram: model.histogram)
-                        .frame(height: 32)
+                    HistogramView(
+                        histogram: model.histogram,
+                        red: model.redHistogram,
+                        green: model.greenHistogram,
+                        blue: model.blueHistogram
+                    )
+                    .frame(height: 32)
                 }
 
                 sliderRow

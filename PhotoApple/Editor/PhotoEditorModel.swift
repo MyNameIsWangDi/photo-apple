@@ -376,6 +376,9 @@ final class PhotoEditorModel {
     }
 
     var histogram: [Double] { analysis?.histogram ?? [] }
+    var redHistogram: [Double] { analysis?.redHistogram ?? [] }
+    var greenHistogram: [Double] { analysis?.greenHistogram ?? [] }
+    var blueHistogram: [Double] { analysis?.blueHistogram ?? [] }
     var canAutoEnhance: Bool { sourceAnalysis != nil }
     var supportsPortrait: Bool { !faceGeometries.isEmpty }
     var isLivePhoto: Bool {

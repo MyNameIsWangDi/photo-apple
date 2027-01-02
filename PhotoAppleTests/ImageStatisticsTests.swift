@@ -5,11 +5,15 @@ import Testing
 @MainActor
 struct ImageStatisticsTests {
     private func makeGrayImage(value: UInt8, size: Int = 16) -> CGImage? {
+        makeColorImage(red: value, green: value, blue: value, size: size)
+    }
+
+    private func makeColorImage(red: UInt8, green: UInt8, blue: UInt8, size: Int = 16) -> CGImage? {
         var pixels = [UInt8](repeating: 0, count: size * size * 4)
         for index in stride(from: 0, to: pixels.count, by: 4) {
-            pixels[index] = value
-            pixels[index + 1] = value
-            pixels[index + 2] = value
+            pixels[index] = red
+            pixels[index + 1] = green
+            pixels[index + 2] = blue
             pixels[index + 3] = 255
         }
         let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -41,6 +45,20 @@ struct ImageStatisticsTests {
         #expect(abs(peak - 1.0) < 0.001)
         let peakBucket = analysis.histogram.firstIndex(of: peak) ?? -1
         #expect(peakBucket >= 28 && peakBucket <= 36)
+    }
+
+    @Test func analyzeSeparatesRGBHistograms() throws {
+        let redImage = try #require(makeColorImage(red: 255, green: 0, blue: 0))
+        let analysis = try #require(ImageStatistics.analyze(redImage))
+        #expect(analysis.redHistogram.count == ImageStatistics.bucketCount)
+        #expect(analysis.greenHistogram.count == ImageStatistics.bucketCount)
+        #expect(analysis.blueHistogram.count == ImageStatistics.bucketCount)
+        #expect(analysis.redHistogram.last == 1.0)
+        #expect(analysis.greenHistogram.first == 1.0)
+        #expect(analysis.blueHistogram.first == 1.0)
+        // 红色纯色图的亮度直方图应落在低亮度区间而不是红色通道的高亮端。
+        let lumaPeak = analysis.histogram.firstIndex(of: 1.0) ?? -1
+        #expect(lumaPeak >= 0 && lumaPeak < ImageStatistics.bucketCount / 3)
     }
 
     @Test func analyzeBlackAndWhite() throws {

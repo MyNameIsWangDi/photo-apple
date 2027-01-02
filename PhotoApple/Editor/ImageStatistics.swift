@@ -1,16 +1,33 @@
 import CoreGraphics
 import Foundation
 
-/// 一张图片的亮度统计：平均亮度与 64 级亮度直方图（归一化到 0…1）。
+/// 一张图片的影调统计：平均亮度、64 级亮度直方图与 RGB 三通道直方图（各自归一化到 0…1）。
 nonisolated struct ImageAnalysis: Equatable, Sendable {
     let averageLuma: Double
     let histogram: [Double]
+    let redHistogram: [Double]
+    let greenHistogram: [Double]
+    let blueHistogram: [Double]
+
+    init(
+        averageLuma: Double,
+        histogram: [Double],
+        redHistogram: [Double] = [],
+        greenHistogram: [Double] = [],
+        blueHistogram: [Double] = []
+    ) {
+        self.averageLuma = averageLuma
+        self.histogram = histogram
+        self.redHistogram = redHistogram
+        self.greenHistogram = greenHistogram
+        self.blueHistogram = blueHistogram
+    }
 }
 
 nonisolated enum ImageStatistics {
     static let bucketCount = 64
 
-    /// 将图片下采样到 64×64 的 RGBA8 缓冲区后统计亮度。
+    /// 将图片下采样到 64×64 的 RGBA8 缓冲区后统计亮度与 RGB 三通道分布。
     static func analyze(_ cgImage: CGImage) -> ImageAnalysis? {
         let side = 64
         let bytesPerRow = side * 4
@@ -37,8 +54,15 @@ nonisolated enum ImageStatistics {
         guard created else { return nil }
 
         var counts = [Int](repeating: 0, count: bucketCount)
+        var redCounts = [Int](repeating: 0, count: bucketCount)
+        var greenCounts = [Int](repeating: 0, count: bucketCount)
+        var blueCounts = [Int](repeating: 0, count: bucketCount)
         var lumaSum = 0.0
         let total = side * side
+
+        func bucketIndex(_ value: Double) -> Int {
+            min(bucketCount - 1, max(0, Int(value * Double(bucketCount))))
+        }
 
         for index in stride(from: 0, to: pixels.count, by: 4) {
             let red = Double(pixels[index]) / 255.0
@@ -46,13 +70,24 @@ nonisolated enum ImageStatistics {
             let blue = Double(pixels[index + 2]) / 255.0
             let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue
             lumaSum += luma
-            let bucket = min(bucketCount - 1, max(0, Int(luma * Double(bucketCount))))
-            counts[bucket] += 1
+            counts[bucketIndex(luma)] += 1
+            redCounts[bucketIndex(red)] += 1
+            greenCounts[bucketIndex(green)] += 1
+            blueCounts[bucketIndex(blue)] += 1
         }
 
-        let peak = Double(counts.max() ?? 1)
-        let histogram = counts.map { peak > 0 ? Double($0) / peak : 0 }
-        return ImageAnalysis(averageLuma: lumaSum / Double(total), histogram: histogram)
+        func normalized(_ values: [Int]) -> [Double] {
+            let peak = Double(values.max() ?? 1)
+            return values.map { peak > 0 ? Double($0) / peak : 0 }
+        }
+
+        return ImageAnalysis(
+            averageLuma: lumaSum / Double(total),
+            histogram: normalized(counts),
+            redHistogram: normalized(redCounts),
+            greenHistogram: normalized(greenCounts),
+            blueHistogram: normalized(blueCounts)
+        )
     }
 }
 

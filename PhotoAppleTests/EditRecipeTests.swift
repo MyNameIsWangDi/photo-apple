@@ -500,7 +500,7 @@ struct EditRecipeTests {
     }
 
     @Test func collageStyleClampsAndChangesLayout() {
-        var style = CollageStyle(gapScale: 9, cornerScale: -2, palette: .blush)
+        let style = CollageStyle(gapScale: 9, cornerScale: -2, palette: .blush)
         let clamped = style.clamped()
         #expect(clamped.gapScale == 2.0)
         #expect(clamped.cornerScale == 0)
