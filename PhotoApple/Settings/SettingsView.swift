@@ -49,7 +49,7 @@ struct SettingsView: View {
                     specRow("裁剪与旋转", "9 种比例 · 拉直 · 镜像")
                     specRow("水印边框", "白边 / 杂志 / 拍立得 · 副标题")
                     specRow("文字与贴纸", "图层拖动 · 缩放 · 旋转 · 底色")
-                    specRow("拼图", "5 模板 · 间距 / 圆角 / 背景色板")
+                    specRow("拼图", "5 模板 · 后台渲染 · 间距 / 圆角 / 背景")
                     specRow("相册管理", "时间线 · 多选 · 批量操作")
                     specRow("智能工具", "直方图 · 自动增强 · 参数复用")
                     specRow("处理位置", "全部在设备端完成", showsSeparator: false)

@@ -5,6 +5,11 @@ import Testing
 import UIKit
 @testable import PhotoApple
 
+nonisolated private final class CollageTestImageBox: @unchecked Sendable {
+    let images: [UIImage]
+    init(_ images: [UIImage]) { self.images = images }
+}
+
 @MainActor
 struct EditRecipeTests {
     @Test func defaultRecipeIsIdentity() {
@@ -478,6 +483,20 @@ struct EditRecipeTests {
                 #expect(abs(ratio - template.canvasAspect) < 0.02, "\(template.title) 画幅比例错误")
             }
         }
+    }
+
+    @Test func collageRenderRunsOffMainThread() async {
+        let images = (0..<3).map { index in
+            UIGraphicsImageRenderer(size: CGSize(width: 80, height: 60)).image { context in
+                UIColor(red: 0.2 * CGFloat(index + 1), green: 0.4, blue: 0.6, alpha: 1).setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 80, height: 60))
+            }
+        }
+        let box = CollageTestImageBox(images)
+        let size = await Task.detached {
+            CollageComposer.render(template: .grid4, images: box.images, targetWidth: 300)?.size
+        }.value
+        #expect(size == CGSize(width: 300, height: 300))
     }
 
     @Test func collageStyleClampsAndChangesLayout() {

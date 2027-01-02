@@ -3,7 +3,8 @@ import Foundation
 import UIKit
 
 /// 将多张图片按模板合成为固定画幅的拼图，直接输出 UIImage 供预览与保存。
-enum CollageComposer {
+/// 纯离屏绘制、不访问共享可变状态，可在后台线程执行。
+nonisolated enum CollageComposer {
     /// DateFormatter 不是 Sendable，按需创建，避免成为非隔离类型的共享静态状态。
     private static func issueDateString(_ date: Date) -> String {
         let formatter = DateFormatter()
@@ -54,7 +55,8 @@ enum CollageComposer {
             }
 
             for (index, slot) in slots.enumerated() where index < images.count {
-                let image = images[index].normalizedUp()
+                // 调用方（CollageModel）已在主线程完成方向归一化，这里直接取用避免重复栅格化。
+                let image = images[index]
                 switch template {
                 case .polaroid:
                     drawPolaroidCard(

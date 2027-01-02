@@ -53,11 +53,25 @@ final class CollageModel {
     func loadImages() async {
         guard loadedImages.isEmpty else { return }
         isRendering = true
-        var images: [UIImage] = []
-        for asset in assets {
-            if let image = await requestImage(for: asset) {
-                images.append(image)
+        let assets = self.assets
+        // 并行请求所选照片，9 张图时也能明显缩短首屏等待；结果按原始顺序回填。
+        let payloads: [Int: ImagePayload] = await withTaskGroup(of: (Int, ImagePayload).self) { group in
+            for (index, asset) in assets.enumerated() {
+                let box = PhotoAssetBox(asset: asset)
+                group.addTask { [weak self] in
+                    let image = await self?.requestImage(for: box.asset)
+                    return (index, ImagePayload(image: image))
+                }
             }
+            var results: [Int: ImagePayload] = [:]
+            for await (index, payload) in group {
+                results[index] = payload
+            }
+            return results
+        }
+        // 统一在主线程归一化为 .up，后台合成器即可直接绘制。
+        let images: [UIImage] = assets.indices.compactMap { index in
+            payloads[index]?.image?.normalizedUp()
         }
         loadedImages = images
         if images.isEmpty {
@@ -73,25 +87,28 @@ final class CollageModel {
         guard !loadedImages.isEmpty else { return }
         let template = self.template
         let style = self.style
-        let images = loadedImages
+        let images = CollageImageBox(loadedImages)
         isRendering = true
-        renderTask = Task { [weak self] in
-            // 轻微防抖：滑杆连续变化时只渲染最后一帧。
+        renderTask = Task.detached(priority: .userInitiated) { [weak self] in
+            // 轻微防抖：滑杆连续变化时只渲染最后一帧；离屏绘制放到后台，避免拖动与切换模板时卡住主线程。
             try? await Task.sleep(for: .milliseconds(30))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled else { return }
             let rendered = CollageComposer.render(
                 template: template,
-                images: images,
+                images: images.images,
                 targetWidth: 1080,
                 style: style
-            )
-            guard !Task.isCancelled, self.template == template, self.style == style else { return }
-            self.previewImage = rendered
-            self.isRendering = false
-            if rendered == nil {
-                self.errorMessage = "拼图渲染失败，请重试。"
-            } else {
-                self.errorMessage = nil
+            ).map(CollageRenderResult.init)
+            await MainActor.run {
+                guard let self, !Task.isCancelled, self.template == template, self.style == style else { return }
+                let image = rendered?.image
+                self.previewImage = image
+                self.isRendering = false
+                if image == nil {
+                    self.errorMessage = "拼图渲染失败，请重试。"
+                } else {
+                    self.errorMessage = nil
+                }
             }
         }
     }
@@ -156,6 +173,17 @@ final class CollageModel {
             errorMessage = "保存失败：\(error.localizedDescription)"
         }
     }
+}
+
+/// 跨后台任务传递拼图源图数组（UIImage 只读，统一在主线程归一化后用于离屏绘制）。
+nonisolated private final class CollageImageBox: @unchecked Sendable {
+    let images: [UIImage]
+    init(_ images: [UIImage]) { self.images = images }
+}
+
+/// 跨后台任务回传拼图渲染结果。
+nonisolated private struct CollageRenderResult: @unchecked Sendable {
+    let image: UIImage
 }
 
 nonisolated private final class ImageResumeBox: @unchecked Sendable {
