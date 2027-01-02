@@ -104,7 +104,7 @@ struct SettingsView: View {
                     Spacer(minLength: 8)
                     Text(isOn.wrappedValue ? "开" : "关")
                         .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(isOn.wrappedValue ? Color.black : Color.white.opacity(0.5))
+                        .foregroundStyle(isOn.wrappedValue ? EditorPalette.yellow : Color.white.opacity(0.5))
                     flatSwitch(isOn: isOn.wrappedValue)
                 }
                 .padding(.horizontal, 16)
